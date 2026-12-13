@@ -1,0 +1,4658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#030b14" />
+  <meta name="description" content="纯 Three.js 程序化生成的大型钢厂 3D 数字孪生：高炉、转炉、连铸与全流程炼钢模拟。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23040f1a%22/%3E%3Cpath d=%22M16 5l9 11-9 11-9-11z%22 fill=%22none%22 stroke=%22%2337d8ff%22 stroke-width=%222%22/%3E%3C/svg%3E" />
+  <title>NEXUS STEELWORKS // 智能钢厂数字孪生</title>
+  <style>
+    :root {
+      --bg-0: #02070d;
+      --bg-1: #04101b;
+      --panel: rgba(5, 15, 25, 0.82);
+      --panel-strong: rgba(6, 18, 30, 0.94);
+      --line: rgba(107, 174, 214, 0.22);
+      --line-strong: rgba(104, 214, 255, 0.55);
+      --text: #dcecf5;
+      --muted: #7895a8;
+      --dim: #4c6678;
+      --cyan: #37d8ff;
+      --cyan-strong: #87ecff;
+      --blue: #2f86ff;
+      --orange: #ff8a31;
+      --red: #ff4b30;
+      --green: #62f5bb;
+      --font-display: "Bahnschrift", "DIN Alternate", "Arial Narrow", "Microsoft YaHei", sans-serif;
+      --font-body: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; }
+    body {
+      overflow: hidden;
+      color: var(--text);
+      font-family: var(--font-body);
+      background:
+        radial-gradient(circle at 50% 42%, rgba(13, 44, 66, 0.35), transparent 58%),
+        var(--bg-0);
+      user-select: none;
+    }
+
+    button { font: inherit; }
+    button:focus-visible { outline: 1px solid var(--cyan); outline-offset: 3px; }
+
+    #app, #scene-container {
+      position: fixed;
+      inset: 0;
+    }
+
+    #scene-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        radial-gradient(ellipse at center, transparent 34%, rgba(0, 4, 10, 0.28) 72%, rgba(0, 3, 8, 0.75) 100%),
+        linear-gradient(180deg, rgba(2, 8, 15, 0.46), transparent 18%, transparent 82%, rgba(1, 5, 10, 0.58));
+    }
+
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      opacity: 0.13;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(255,255,255,0.035) 0,
+        rgba(255,255,255,0.035) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+      mix-blend-mode: soft-light;
+    }
+
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .glass {
+      position: relative;
+      background:
+        linear-gradient(145deg, rgba(10, 26, 40, 0.91), rgba(4, 12, 21, 0.76)),
+        linear-gradient(90deg, rgba(55, 216, 255, 0.045), transparent 38%);
+      border: 1px solid var(--line);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 rgba(191, 237, 255, 0.065),
+        inset 0 0 42px rgba(30, 144, 210, 0.025);
+      backdrop-filter: blur(16px) saturate(1.15);
+      -webkit-backdrop-filter: blur(16px) saturate(1.15);
+    }
+
+    .glass::before,
+    .glass::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .glass::before {
+      top: -1px;
+      left: 18px;
+      width: 74px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      box-shadow: 0 0 10px rgba(55, 216, 255, 0.9);
+    }
+
+    .glass::after {
+      right: -1px;
+      bottom: 12px;
+      width: 1px;
+      height: 42px;
+      background: linear-gradient(180deg, transparent, rgba(55, 216, 255, 0.7), transparent);
+    }
+
+    /* ---------- top command bar ---------- */
+    .topbar {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      right: 20px;
+      height: 72px;
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) auto minmax(260px, 1fr);
+      align-items: stretch;
+      gap: 16px;
+      pointer-events: none;
+    }
+
+    .brand-block,
+    .top-status,
+    .top-actions {
+      pointer-events: auto;
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 0 20px 0 10px;
+      position: relative;
+    }
+
+    .brand-mark {
+      width: 46px;
+      height: 46px;
+      position: relative;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+    }
+
+    .brand-mark::before {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      border: 1px solid rgba(76, 218, 255, 0.58);
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, rgba(55, 216, 255, 0.16), transparent 65%);
+      box-shadow: inset 0 0 13px rgba(55, 216, 255, 0.14), 0 0 18px rgba(55, 216, 255, 0.08);
+    }
+
+    .brand-mark::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      background: var(--cyan);
+      transform: rotate(45deg);
+      box-shadow: 0 0 16px var(--cyan);
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 18px;
+      line-height: 1;
+      letter-spacing: 0.18em;
+      font-weight: 700;
+      color: #eaf9ff;
+      text-shadow: 0 0 18px rgba(55, 216, 255, 0.22);
+    }
+
+    .brand-title span { color: var(--cyan); }
+
+    .brand-sub {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .top-status {
+      min-width: 440px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%);
+      background:
+        linear-gradient(90deg, rgba(9, 28, 44, 0.6), rgba(7, 20, 33, 0.87), rgba(9, 28, 44, 0.6));
+      border-top: 1px solid rgba(94, 195, 236, 0.25);
+      border-bottom: 1px solid rgba(94, 195, 236, 0.17);
+    }
+
+    .system-state {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding-right: 18px;
+      border-right: 1px solid rgba(112, 169, 201, 0.18);
+      min-width: 126px;
+    }
+
+    .state-orbit {
+      width: 18px;
+      height: 18px;
+      position: relative;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(55, 216, 255, 0.4);
+      border-radius: 50%;
+    }
+
+    .state-orbit::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      animation: breathe 2.2s ease-in-out infinite;
+    }
+
+    .state-orbit::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border: 1px dashed rgba(55, 216, 255, 0.24);
+      border-radius: 50%;
+      animation: orbit 8s linear infinite;
+    }
+
+    body.running .state-orbit::before { background: var(--orange); box-shadow: 0 0 12px var(--orange); }
+    body.running .state-orbit { border-color: rgba(255, 138, 49, 0.55); }
+
+    .state-copy strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      color: var(--cyan-strong);
+      font-weight: 600;
+    }
+
+    .state-copy small {
+      display: block;
+      margin-top: 2px;
+      font-size: 8px;
+      letter-spacing: 0.12em;
+      color: var(--dim);
+      text-transform: uppercase;
+    }
+
+    .top-metrics {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    .metric {
+      min-width: 74px;
+    }
+
+    .metric label {
+      display: block;
+      color: var(--dim);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+      margin-bottom: 3px;
+      white-space: nowrap;
+    }
+
+    .metric strong {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: #e6f7ff;
+    }
+
+    .metric strong span {
+      color: var(--muted);
+      font-size: 9px;
+      margin-left: 3px;
+    }
+
+    .top-actions {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 12px;
+      padding: 0 8px;
+    }
+
+    .clock-box {
+      text-align: right;
+      margin-right: 4px;
+    }
+
+    .clock-box strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 17px;
+      letter-spacing: 0.13em;
+      color: #eaf9ff;
+      font-weight: 500;
+    }
+
+    .clock-box small {
+      display: block;
+      color: var(--dim);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+      margin-top: 3px;
+    }
+
+    .square-btn {
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--line);
+      background: rgba(6, 18, 30, 0.6);
+      color: #a7c6d8;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: 0.25s ease;
+      clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+    }
+
+    .square-btn:hover {
+      color: var(--cyan);
+      border-color: var(--line-strong);
+      background: rgba(11, 39, 58, 0.85);
+      box-shadow: 0 0 22px rgba(55, 216, 255, 0.12);
+    }
+
+    .square-btn svg { width: 17px; height: 17px; }
+
+    /* ---------- side panels ---------- */
+    .side-panel {
+      position: absolute;
+      top: 104px;
+      bottom: 112px;
+      width: 282px;
+      display: flex;
+      flex-direction: column;
+      pointer-events: auto;
+      overflow: hidden;
+    }
+
+    .left-panel { left: 20px; }
+    .right-panel { right: 20px; width: 332px; }
+
+    .panel-head {
+      flex: 0 0 auto;
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid rgba(101, 160, 193, 0.14);
+      position: relative;
+    }
+
+    .panel-kicker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--cyan);
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+    }
+
+    .panel-kicker::before {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+    }
+
+    .panel-title-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 19px;
+      letter-spacing: 0.09em;
+      font-weight: 600;
+      color: #edf8fd;
+    }
+
+    .panel-counter {
+      font-family: var(--font-display);
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+    }
+
+    .panel-counter b { color: var(--cyan); font-weight: 500; }
+
+    .panel-corner {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: rgba(55, 216, 255, 0.55);
+      border-style: solid;
+      pointer-events: none;
+    }
+
+    .panel-corner.tl { top: 8px; left: 8px; border-width: 1px 0 0 1px; }
+    .panel-corner.br { right: 8px; bottom: 8px; border-width: 0 1px 1px 0; }
+
+    .asset-list {
+      padding: 8px 10px 12px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      flex: 1 1 auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(55, 216, 255, 0.28) transparent;
+    }
+
+    .asset-list::-webkit-scrollbar,
+    .detail-body::-webkit-scrollbar { width: 4px; }
+    .asset-list::-webkit-scrollbar-thumb,
+    .detail-body::-webkit-scrollbar-thumb { background: rgba(55, 216, 255, 0.28); border-radius: 4px; }
+
+    .asset-item {
+      position: relative;
+      width: 100%;
+      min-height: 57px;
+      margin: 3px 0;
+      padding: 9px 9px 9px 12px;
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr) 28px;
+      align-items: center;
+      gap: 9px;
+      color: var(--text);
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-align: left;
+      transition: 0.22s ease;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+    }
+
+    .asset-item::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 13px;
+      bottom: 13px;
+      width: 2px;
+      background: rgba(83, 138, 168, 0.22);
+      transition: 0.22s ease;
+    }
+
+    .asset-item:hover {
+      background: rgba(19, 44, 61, 0.38);
+      border-color: rgba(75, 143, 180, 0.16);
+    }
+
+    .asset-item.active {
+      background: linear-gradient(90deg, rgba(27, 90, 122, 0.38), rgba(19, 48, 68, 0.15));
+      border-color: rgba(55, 216, 255, 0.31);
+      box-shadow: inset 0 0 22px rgba(34, 148, 197, 0.055), 0 0 18px rgba(21, 109, 148, 0.08);
+    }
+
+    .asset-item.active::before {
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+    }
+
+    .asset-icon {
+      width: 29px;
+      height: 29px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(95, 171, 209, 0.25);
+      background: rgba(4, 16, 26, 0.72);
+      position: relative;
+      color: #5f91aa;
+      transition: 0.22s ease;
+    }
+
+    .asset-icon::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border: 1px solid currentColor;
+      transform: rotate(45deg);
+    }
+
+    .asset-item.active .asset-icon {
+      color: var(--cyan);
+      border-color: rgba(55, 216, 255, 0.5);
+      box-shadow: inset 0 0 10px rgba(55, 216, 255, 0.1), 0 0 10px rgba(55, 216, 255, 0.08);
+    }
+
+    .asset-copy { min-width: 0; }
+
+    .asset-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.035em;
+      color: #cfe3ee;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .asset-name em {
+      font-family: var(--font-display);
+      font-style: normal;
+      font-size: 8px;
+      color: var(--dim);
+      letter-spacing: 0.09em;
+    }
+
+    .asset-sub {
+      margin-top: 4px;
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.12em;
+      color: var(--dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .asset-state {
+      justify-self: end;
+      width: 23px;
+      height: 23px;
+      border: 1px solid rgba(89, 139, 163, 0.2);
+      color: var(--dim);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-display);
+      font-size: 10px;
+      cursor: pointer;
+      background: rgba(3, 12, 20, 0.5);
+      transition: 0.22s ease;
+      z-index: 2;
+    }
+
+    .asset-state:hover {
+      color: var(--cyan);
+      border-color: rgba(55, 216, 255, 0.5);
+      background: rgba(14, 46, 65, 0.8);
+    }
+
+    .asset-item.is-open .asset-state {
+      color: var(--orange);
+      border-color: rgba(255, 138, 49, 0.42);
+      background: rgba(70, 35, 16, 0.55);
+    }
+
+    .asset-item.is-open .asset-sub { color: #b38b69; }
+
+    .list-footer {
+      flex: 0 0 auto;
+      padding: 11px 15px 14px;
+      border-top: 1px solid rgba(101, 160, 193, 0.13);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--dim);
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.13em;
+    }
+
+    .list-footer b { color: var(--cyan); font-weight: 500; }
+
+    .signal-bars { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
+    .signal-bars i { display: block; width: 2px; background: var(--cyan); opacity: .65; animation: signal 1.4s ease-in-out infinite alternate; }
+    .signal-bars i:nth-child(1) { height: 3px; animation-delay: -.1s; }
+    .signal-bars i:nth-child(2) { height: 5px; animation-delay: -.4s; }
+    .signal-bars i:nth-child(3) { height: 8px; animation-delay: -.7s; }
+    .signal-bars i:nth-child(4) { height: 11px; animation-delay: -1.1s; }
+
+    /* ---------- detail panel ---------- */
+    .detail-body {
+      overflow-y: auto;
+      flex: 1 1 auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(55, 216, 255, 0.28) transparent;
+    }
+
+    .detail-hero {
+      padding: 18px 19px 15px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .detail-hero::after {
+      content: "";
+      position: absolute;
+      right: -30px;
+      top: -50px;
+      width: 150px;
+      height: 150px;
+      border: 1px solid rgba(55, 216, 255, 0.1);
+      border-radius: 50%;
+      box-shadow: 0 0 0 18px rgba(55, 216, 255, 0.018), 0 0 0 38px rgba(55, 216, 255, 0.012);
+      pointer-events: none;
+    }
+
+    .detail-code {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-display);
+      color: var(--cyan);
+      font-size: 8px;
+      letter-spacing: 0.16em;
+      padding: 4px 7px;
+      border: 1px solid rgba(55, 216, 255, 0.24);
+      background: rgba(18, 69, 91, 0.2);
+    }
+
+    .detail-code::before {
+      content: "";
+      width: 4px;
+      height: 4px;
+      background: var(--cyan);
+      box-shadow: 0 0 7px var(--cyan);
+    }
+
+    .detail-name {
+      margin: 11px 0 3px;
+      font-family: var(--font-display);
+      font-size: 28px;
+      line-height: 1.1;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: #f0fbff;
+      text-shadow: 0 0 26px rgba(55, 216, 255, 0.12);
+    }
+
+    .detail-en {
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.19em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .detail-state-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .mini-chip {
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.1em;
+      padding: 4px 7px;
+      color: #9ab8c8;
+      border: 1px solid rgba(94, 147, 173, 0.2);
+      background: rgba(5, 19, 29, 0.54);
+    }
+
+    .mini-chip.online { color: var(--green); border-color: rgba(98, 245, 187, 0.27); }
+    .mini-chip.split { color: var(--orange); border-color: rgba(255, 138, 49, 0.27); }
+
+    .detail-section {
+      margin: 0 15px;
+      padding: 15px 4px;
+      border-top: 1px solid rgba(101, 160, 193, 0.12);
+    }
+
+    .section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.17em;
+      color: var(--dim);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .section-label::after {
+      content: "";
+      width: 34%;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(55, 216, 255, 0.18), transparent);
+    }
+
+    .detail-desc {
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.85;
+      color: #a3bdca;
+      letter-spacing: 0.02em;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .spec-card {
+      min-height: 58px;
+      padding: 9px 10px;
+      border: 1px solid rgba(87, 144, 173, 0.14);
+      background: rgba(5, 17, 27, 0.44);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .spec-card::after {
+      content: "";
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      width: 12px;
+      height: 12px;
+      border-right: 1px solid rgba(55, 216, 255, 0.22);
+      border-bottom: 1px solid rgba(55, 216, 255, 0.22);
+    }
+
+    .spec-card label {
+      display: block;
+      color: var(--dim);
+      font-size: 8px;
+      letter-spacing: 0.07em;
+      margin-bottom: 7px;
+    }
+
+    .spec-card strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 500;
+      color: #dcedf5;
+      letter-spacing: 0.03em;
+    }
+
+    .metric-rows { display: grid; gap: 10px; }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: 50px minmax(0, 1fr) 48px;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .metric-row label {
+      font-size: 8px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+
+    .metric-row output {
+      font-family: var(--font-display);
+      font-size: 9px;
+      color: #b9d6e4;
+      text-align: right;
+      letter-spacing: 0.02em;
+    }
+
+    .metric-track {
+      height: 4px;
+      background: rgba(104, 163, 191, 0.12);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .metric-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, rgba(55, 216, 255, 0.4), var(--cyan));
+      box-shadow: 0 0 9px rgba(55, 216, 255, 0.55);
+      transition: width 0.55s ease;
+    }
+
+    .metric-row.heat .metric-fill { background: linear-gradient(90deg, rgba(255, 138, 49, 0.35), var(--orange)); box-shadow: 0 0 9px rgba(255, 138, 49, 0.5); }
+
+    .wave-box {
+      height: 42px;
+      border: 1px solid rgba(87, 144, 173, 0.12);
+      background: linear-gradient(180deg, rgba(20, 70, 92, 0.1), transparent);
+      position: relative;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    .wave-box svg { width: 100%; height: 100%; display: block; }
+
+    .wave-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(55, 216, 255, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(55, 216, 255, 0.055) 1px, transparent 1px);
+      background-size: 20px 14px;
+    }
+
+    .wave-line {
+      fill: none;
+      stroke: var(--cyan);
+      stroke-width: 1.4;
+      filter: drop-shadow(0 0 3px rgba(55, 216, 255, 0.8));
+    }
+
+    .detail-actions {
+      display: grid;
+      grid-template-columns: 1fr 42px;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .detail-primary {
+      height: 40px;
+      border: 1px solid rgba(55, 216, 255, 0.35);
+      background: linear-gradient(100deg, rgba(19, 82, 108, 0.72), rgba(10, 35, 52, 0.66));
+      color: #c7f2ff;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      transition: 0.24s ease;
+      clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+    }
+
+    .detail-primary:hover {
+      border-color: rgba(125, 233, 255, 0.72);
+      background: linear-gradient(100deg, rgba(29, 117, 149, 0.85), rgba(13, 50, 72, 0.84));
+      box-shadow: 0 0 24px rgba(55, 216, 255, 0.13);
+      color: white;
+    }
+
+    .detail-focus {
+      height: 40px;
+      border: 1px solid rgba(85, 142, 170, 0.25);
+      background: rgba(4, 17, 27, 0.65);
+      color: #7fa9bf;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: 0.24s ease;
+    }
+
+    .detail-focus:hover { color: var(--cyan); border-color: rgba(55, 216, 255, 0.5); }
+    .detail-focus svg { width: 16px; height: 16px; }
+
+    .detail-footnote {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 18px 13px;
+      border-top: 1px solid rgba(101, 160, 193, 0.13);
+      color: var(--dim);
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.09em;
+    }
+
+    .detail-footnote b { color: #7fc8df; font-weight: 500; }
+
+    /* ---------- 3d labels ---------- */
+    #leader-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    #leader-layer path {
+      fill: none;
+      stroke: rgba(80, 219, 255, 0.75);
+      stroke-width: 1;
+      stroke-dasharray: 2 4;
+      filter: drop-shadow(0 0 3px rgba(55, 216, 255, 0.55));
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    #leader-layer circle {
+      fill: var(--cyan);
+      filter: drop-shadow(0 0 4px var(--cyan));
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    #leader-layer .visible { opacity: 1; }
+
+    .part-tag {
+      position: absolute;
+      top: 0;
+      left: 0;
+      min-width: 96px;
+      padding: 6px 9px 6px 10px;
+      background: linear-gradient(100deg, rgba(5, 23, 36, 0.94), rgba(5, 16, 26, 0.7));
+      border: 1px solid rgba(55, 216, 255, 0.3);
+      color: #bceeff;
+      font-size: 9px;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.25s ease;
+      clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+      z-index: 5;
+    }
+
+    .part-tag.visible { opacity: .86; visibility: visible; }
+    .part-tag.active {
+      opacity: 1;
+      visibility: visible;
+      color: #e8fbff;
+      border-color: rgba(80, 225, 255, 0.8);
+      box-shadow: 0 0 20px rgba(55, 216, 255, 0.15), inset 0 0 18px rgba(55, 216, 255, 0.05);
+      background: linear-gradient(100deg, rgba(13, 60, 80, 0.96), rgba(4, 20, 33, 0.91));
+    }
+
+    .part-tag .tag-dot {
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      background: var(--cyan);
+      box-shadow: 0 0 7px var(--cyan);
+      margin-right: 6px;
+      vertical-align: 1px;
+    }
+
+    .part-tag small {
+      display: block;
+      margin-top: 3px;
+      font-family: var(--font-display);
+      font-size: 7px;
+      letter-spacing: 0.15em;
+      color: #67899b;
+    }
+
+    .part-tag.active small { color: #8bc9de; }
+
+    #hover-tip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 20;
+      padding: 7px 9px;
+      color: #d8f7ff;
+      border: 1px solid rgba(55, 216, 255, 0.35);
+      background: rgba(3, 17, 28, 0.9);
+      font-size: 9px;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      transform: translate(12px, 12px);
+      white-space: nowrap;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.3);
+    }
+
+    #hover-tip.visible { opacity: 1; }
+    #hover-tip span { color: var(--cyan); margin-left: 6px; font-family: var(--font-display); font-size: 8px; }
+
+    /* ---------- process panel ---------- */
+    .process-panel {
+      position: absolute;
+      left: 50%;
+      bottom: 108px;
+      width: min(760px, calc(100vw - 700px));
+      min-width: 500px;
+      padding: 14px 17px 13px;
+      transform: translate(-50%, 14px);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+      z-index: 6;
+    }
+
+    .process-panel.visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0);
+    }
+
+    .process-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 11px;
+    }
+
+    .process-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .process-title {
+      font-family: var(--font-display);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: #d9f4ff;
+    }
+
+    .process-live {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--orange);
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.13em;
+    }
+
+    .process-live::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--orange);
+      box-shadow: 0 0 8px var(--orange);
+      animation: breathe 1s ease-in-out infinite;
+    }
+
+    .process-percent {
+      font-family: var(--font-display);
+      color: var(--cyan);
+      font-size: 14px;
+      letter-spacing: 0.08em;
+    }
+
+    .stage-track {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+      margin-bottom: 11px;
+    }
+
+    .stage-node {
+      position: relative;
+      padding-top: 9px;
+      text-align: left;
+      color: var(--dim);
+      transition: color 0.3s ease;
+    }
+
+    .stage-node::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 3px;
+      height: 2px;
+      background: rgba(91, 153, 180, 0.16);
+      transition: 0.3s ease;
+    }
+
+    .stage-node.done::before { background: rgba(55, 216, 255, 0.55); box-shadow: 0 0 8px rgba(55, 216, 255, 0.38); }
+    .stage-node.active::before { background: var(--orange); box-shadow: 0 0 9px rgba(255, 138, 49, 0.75); }
+
+    .stage-node b {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.05em;
+      color: #516f81;
+      font-weight: 500;
+    }
+
+    .stage-node span {
+      display: block;
+      margin-top: 4px;
+      font-size: 9px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stage-node.active span { color: #ffd0a8; }
+    .stage-node.done span { color: #96cadd; }
+    .stage-node.active b { color: var(--orange); }
+    .stage-node.done b { color: var(--cyan); }
+
+    .process-bar {
+      height: 2px;
+      background: rgba(91, 153, 180, 0.14);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .process-bar i {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #1e9bd4, #5ee8ff, #ffae59);
+      box-shadow: 0 0 10px rgba(55, 216, 255, 0.55);
+      transition: width 0.3s linear;
+    }
+
+    /* ---------- bottom dock ---------- */
+    .dock-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    .dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: stretch;
+      gap: 7px;
+      padding: 7px;
+      background: linear-gradient(145deg, rgba(7, 23, 36, 0.9), rgba(3, 11, 19, 0.82));
+      border: 1px solid rgba(91, 162, 198, 0.25);
+      box-shadow: 0 16px 42px rgba(0,0,0,0.38), inset 0 1px 0 rgba(195, 239, 255, 0.04);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+    }
+
+    .control-btn {
+      min-width: 112px;
+      height: 50px;
+      border: 1px solid rgba(91, 152, 181, 0.2);
+      background: rgba(8, 25, 38, 0.58);
+      color: #a9c5d4;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 0 13px;
+      transition: 0.23s ease;
+      position: relative;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+
+    .control-btn:hover {
+      color: #e4faff;
+      border-color: rgba(55, 216, 255, 0.48);
+      background: rgba(17, 57, 78, 0.75);
+      box-shadow: inset 0 0 20px rgba(55, 216, 255, 0.055), 0 0 16px rgba(55, 216, 255, 0.06);
+      transform: translateY(-1px);
+    }
+
+    .control-btn:active { transform: translateY(0); }
+    .control-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .control-btn.ignite {
+      min-width: 152px;
+      border-color: rgba(255, 138, 49, 0.42);
+      background: linear-gradient(105deg, rgba(91, 37, 17, 0.82), rgba(22, 42, 54, 0.72));
+      color: #ffc795;
+      box-shadow: 0 0 24px rgba(255, 91, 29, 0.08), inset 0 0 25px rgba(255, 111, 40, 0.035);
+    }
+
+    .control-btn.ignite:hover {
+      border-color: rgba(255, 166, 95, 0.78);
+      background: linear-gradient(105deg, rgba(131, 52, 17, 0.92), rgba(30, 65, 79, 0.82));
+      color: #fff2e7;
+      box-shadow: 0 0 30px rgba(255, 101, 33, 0.16), inset 0 0 25px rgba(255, 111, 40, 0.06);
+    }
+
+    body.running .control-btn.ignite {
+      border-color: rgba(255, 138, 49, 0.7);
+      background: linear-gradient(105deg, rgba(130, 44, 14, 0.9), rgba(80, 41, 26, 0.78));
+    }
+
+    .control-btn.ignite .btn-icon { color: var(--orange); filter: drop-shadow(0 0 6px rgba(255, 101, 33, 0.7)); }
+    .control-btn.shutdown:hover { color: #ffb0a2; border-color: rgba(255, 75, 48, 0.45); background: rgba(66, 21, 19, 0.48); }
+
+    .btn-icon {
+      width: 19px;
+      height: 19px;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      color: #6eb5d1;
+    }
+
+    .btn-icon svg { width: 18px; height: 18px; }
+
+    .btn-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+    .btn-copy strong { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; white-space: nowrap; }
+    .btn-copy small { font-family: var(--font-display); font-size: 7px; letter-spacing: 0.12em; color: #4e7285; white-space: nowrap; }
+
+    .dock-divider { width: 1px; background: rgba(89, 152, 180, 0.16); margin: 8px 0; }
+
+    .dock-hint {
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.12em;
+      color: #426073;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 2px 12px;
+      background: rgba(2, 9, 16, 0.45);
+      border: 1px solid rgba(86, 143, 169, 0.1);
+    }
+
+    .dock-hint span { color: #88a9ba; }
+    .dock-hint i { font-style: normal; color: #2b94b9; }
+
+    /* ---------- toast + modal + loading ---------- */
+    #toast-stack {
+      position: fixed;
+      left: 50%;
+      top: 108px;
+      transform: translateX(-50%);
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+    }
+
+    .toast {
+      padding: 9px 15px;
+      background: rgba(4, 19, 30, 0.92);
+      border: 1px solid rgba(55, 216, 255, 0.3);
+      color: #bcefff;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      box-shadow: 0 14px 30px rgba(0,0,0,0.28), inset 0 0 18px rgba(55, 216, 255, 0.035);
+      animation: toastIn 0.35s ease both;
+      clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+    }
+
+    .toast.warn { border-color: rgba(255, 138, 49, 0.4); color: #ffd1a8; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(1, 6, 11, 0.62);
+      backdrop-filter: blur(8px);
+      display: grid;
+      place-items: center;
+      opacity: 0;
+      visibility: hidden;
+      transition: 0.3s ease;
+    }
+
+    .modal-backdrop.visible { opacity: 1; visibility: visible; }
+
+    .guide-card {
+      width: min(620px, calc(100vw - 40px));
+      padding: 28px 30px 26px;
+      background: linear-gradient(145deg, rgba(8, 25, 39, 0.97), rgba(4, 12, 21, 0.96));
+      border: 1px solid rgba(55, 216, 255, 0.28);
+      box-shadow: 0 30px 90px rgba(0,0,0,0.55), inset 0 0 60px rgba(55, 216, 255, 0.025);
+      position: relative;
+      transform: translateY(12px) scale(0.985);
+      transition: 0.35s ease;
+      clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+    }
+
+    .modal-backdrop.visible .guide-card { transform: none; }
+
+    .guide-kicker {
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.22em;
+      color: var(--cyan);
+    }
+
+    .guide-card h2 {
+      margin: 8px 0 6px;
+      font-family: var(--font-display);
+      font-size: 26px;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+      color: #eefaff;
+    }
+
+    .guide-card > p {
+      margin: 0 0 21px;
+      color: #829dae;
+      font-size: 11px;
+      line-height: 1.8;
+    }
+
+    .guide-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .guide-step {
+      padding: 14px;
+      border: 1px solid rgba(87, 144, 173, 0.15);
+      background: rgba(6, 20, 32, 0.5);
+      min-height: 96px;
+    }
+
+    .guide-step b {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      margin-bottom: 7px;
+    }
+
+    .guide-step strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: #d8eaf3;
+      margin-bottom: 6px;
+    }
+
+    .guide-step span { font-size: 10px; color: #738d9d; line-height: 1.6; }
+
+    .guide-close {
+      margin-top: 20px;
+      width: 100%;
+      height: 42px;
+      background: linear-gradient(100deg, rgba(23, 97, 126, 0.7), rgba(8, 34, 51, 0.8));
+      border: 1px solid rgba(55, 216, 255, 0.33);
+      color: #cdefff;
+      cursor: pointer;
+      letter-spacing: 0.12em;
+      font-size: 11px;
+      transition: 0.25s ease;
+    }
+
+    .guide-close:hover { background: linear-gradient(100deg, rgba(31, 128, 162, 0.82), rgba(11, 49, 69, 0.9)); border-color: rgba(127, 235, 255, 0.6); }
+
+    .guide-x {
+      position: absolute;
+      top: 16px;
+      right: 17px;
+      width: 28px;
+      height: 28px;
+      border: 1px solid rgba(84, 147, 174, 0.2);
+      background: transparent;
+      color: #7895a8;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+    }
+    .guide-x:hover { color: var(--cyan); border-color: rgba(55, 216, 255, 0.45); }
+
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background:
+        radial-gradient(circle at center, rgba(6, 28, 43, 0.94), rgba(1, 5, 10, 0.99) 70%);
+      display: grid;
+      place-items: center;
+      transition: opacity 0.8s ease, visibility 0.8s ease;
+    }
+
+    #loading.hidden { opacity: 0; visibility: hidden; }
+
+    .loader-inner { text-align: center; }
+
+    .loader-orbit {
+      width: 76px;
+      height: 76px;
+      margin: 0 auto 22px;
+      position: relative;
+      display: grid;
+      place-items: center;
+    }
+
+    .loader-orbit::before,
+    .loader-orbit::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(55, 216, 255, 0.22);
+    }
+
+    .loader-orbit::before {
+      border-top-color: var(--cyan);
+      border-right-color: rgba(55, 216, 255, 0.55);
+      animation: orbit 1.5s linear infinite;
+      box-shadow: 0 0 22px rgba(55, 216, 255, 0.08);
+    }
+
+    .loader-orbit::after {
+      inset: 13px;
+      border-bottom-color: rgba(255, 138, 49, 0.75);
+      animation: orbitReverse 2.4s linear infinite;
+    }
+
+    .loader-core {
+      width: 9px;
+      height: 9px;
+      background: var(--cyan);
+      transform: rotate(45deg);
+      box-shadow: 0 0 18px var(--cyan);
+      animation: breathe 1.3s ease-in-out infinite;
+    }
+
+    .loader-title {
+      font-family: var(--font-display);
+      font-size: 15px;
+      letter-spacing: 0.26em;
+      color: #e1f8ff;
+    }
+
+    .loader-sub {
+      margin-top: 8px;
+      color: #55798c;
+      font-family: var(--font-display);
+      font-size: 8px;
+      letter-spacing: 0.2em;
+    }
+
+    .loader-bar {
+      width: 210px;
+      height: 2px;
+      background: rgba(55, 216, 255, 0.1);
+      margin: 18px auto 0;
+      overflow: hidden;
+    }
+
+    .loader-bar i {
+      display: block;
+      width: 40%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      animation: loader 1.4s ease-in-out infinite;
+    }
+
+    .range-corner {
+      position: absolute;
+      left: 20px;
+      bottom: 120px;
+      width: 100px;
+      height: 100px;
+      pointer-events: none;
+      border-left: 1px solid rgba(55, 216, 255, 0.14);
+      border-bottom: 1px solid rgba(55, 216, 255, 0.14);
+      opacity: .55;
+    }
+
+    .range-corner::before,
+    .range-corner::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(55, 216, 255, 0.15);
+    }
+    .range-corner::before { inset: 15px; }
+    .range-corner::after { inset: 36px; }
+    .range-corner i { position: absolute; left: 50%; top: 0; width: 1px; height: 10px; background: rgba(55, 216, 255, 0.35); }
+    .range-corner span { position: absolute; left: 48px; bottom: 10px; width: 38px; height: 1px; background: rgba(55, 216, 255, 0.22); transform: rotate(-45deg); transform-origin: left center; }
+
+    @keyframes orbit { to { transform: rotate(360deg); } }
+    @keyframes orbitReverse { to { transform: rotate(-360deg); } }
+    @keyframes breathe { 0%,100% { opacity: .55; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
+    @keyframes signal { from { opacity: .22; } to { opacity: .9; } }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+    @keyframes loader { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+
+    @media (max-width: 1360px) {
+      .side-panel { width: 250px; }
+      .right-panel { width: 292px; }
+      .top-status { min-width: 380px; gap: 12px; }
+      .top-metrics { gap: 13px; }
+      .metric strong { font-size: 13px; }
+      .control-btn { min-width: 94px; padding: 0 9px; }
+      .control-btn.ignite { min-width: 132px; }
+      .btn-copy strong { font-size: 10px; }
+      .process-panel { width: min(680px, calc(100vw - 620px)); min-width: 480px; }
+    }
+
+    @media (max-width: 1120px) {
+      .topbar { grid-template-columns: 1fr auto; }
+      .top-status { display: none; }
+      .left-panel { width: 220px; }
+      .right-panel { width: 260px; }
+      .brand-sub { letter-spacing: .14em; }
+      .process-panel { width: calc(100vw - 540px); min-width: 0; }
+      .control-btn { min-width: 58px; width: 58px; padding: 0; }
+      .control-btn .btn-copy { display: none; }
+      .control-btn.ignite { min-width: 62px; width: 62px; }
+      .dock-hint { display: none; }
+    }
+
+    @media (max-width: 820px) {
+      .left-panel { display: none; }
+      .right-panel { width: 240px; top: 92px; bottom: 126px; }
+      .brand-title { font-size: 15px; }
+      .brand-block { padding-left: 2px; }
+      .topbar { left: 10px; right: 10px; height: 62px; }
+      .clock-box { display: none; }
+      .process-panel { bottom: 94px; width: calc(100vw - 24px); }
+      .stage-node span { font-size: 8px; }
+      .range-corner { display: none; }
+    }
+
+    @media (max-height: 760px) {
+      .side-panel { top: 94px; bottom: 100px; }
+      .asset-item { min-height: 50px; }
+      .detail-hero { padding-top: 12px; }
+      .detail-name { font-size: 23px; }
+      .detail-section { padding: 11px 4px; }
+      .control-btn { height: 44px; }
+      .dock-wrap { bottom: 12px; }
+      .process-panel { bottom: 92px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="scene-container"></div>
+    <div class="vignette"></div>
+    <div class="scanlines"></div>
+
+    <div class="hud-layer" id="hud">
+      <header class="topbar">
+        <div class="brand-block glass">
+          <div class="brand-mark"></div>
+          <div>
+            <div class="brand-title">NEXUS <span>STEELWORKS</span></div>
+            <div class="brand-sub">INTELLIGENT STEEL PLANT · DIGITAL TWIN</div>
+          </div>
+          <div class="panel-corner tl"></div>
+          <div class="panel-corner br"></div>
+        </div>
+
+        <div class="top-status">
+          <div class="system-state">
+            <div class="state-orbit"></div>
+            <div class="state-copy">
+              <strong id="system-mode">SYSTEM STANDBY</strong>
+              <small id="system-phase">待机 / 全部系统正常</small>
+            </div>
+          </div>
+          <div class="top-metrics">
+            <div class="metric">
+              <label>炉温 / TEMP</label>
+              <strong id="metric-temp">25<span>°C</span></strong>
+            </div>
+            <div class="metric">
+              <label>氧压 / O₂</label>
+              <strong id="metric-o2">0.0<span>MPa</span></strong>
+            </div>
+            <div class="metric">
+              <label>能耗 / POWER</label>
+              <strong id="metric-energy">0<span>MW</span></strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="top-actions glass">
+          <div class="clock-box">
+            <strong id="clock-time">--:--:--</strong>
+            <small id="clock-date">----.--.--</small>
+          </div>
+          <button class="square-btn" id="help-btn" title="操作引导">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="12" cy="12" r="8.4"></circle>
+              <path d="M9.6 9.3a2.5 2.5 0 1 1 3.8 2.2c-.9.55-1.4 1.1-1.4 2.1"></path>
+              <circle cx="12" cy="17" r=".8" fill="currentColor" stroke="none"></circle>
+            </svg>
+          </button>
+          <button class="square-btn" id="sound-btn" title="声音开关">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M4 9.4h3l4-3.2v11.6l-4-3.2H4z"></path>
+              <path id="sound-wave" d="M14.6 8.6a5 5 0 0 1 0 6.8M17.4 6.2a8.4 8.4 0 0 1 0 11.6"></path>
+              <path id="sound-mute" d="M15 9.5l5 5M20 9.5l-5 5" style="display:none"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <aside class="side-panel left-panel glass">
+        <div class="panel-head">
+          <div class="panel-kicker">ASSET MANIFEST</div>
+          <div class="panel-title-row">
+            <h2 class="panel-title">设备组件清单</h2>
+            <div class="panel-counter"><b id="asset-count">10</b> / 10</div>
+          </div>
+          <div class="panel-corner tl"></div>
+          <div class="panel-corner br"></div>
+        </div>
+        <div class="asset-list" id="asset-list"></div>
+        <div class="list-footer">
+          <span>LINK <b>STABLE</b></span>
+          <span class="signal-bars"><i></i><i></i><i></i><i></i></span>
+          <span>v2.6.0</span>
+        </div>
+      </aside>
+
+      <aside class="side-panel right-panel glass">
+        <div class="panel-head">
+          <div class="panel-kicker">COMPONENT DOSSIER</div>
+          <div class="panel-title-row">
+            <h2 class="panel-title">设备档案</h2>
+            <div class="panel-counter">SCAN <b>LIVE</b></div>
+          </div>
+          <div class="panel-corner tl"></div>
+          <div class="panel-corner br"></div>
+        </div>
+
+        <div class="detail-body">
+          <div class="detail-hero">
+            <div class="detail-code" id="detail-code">BF-01 // CORE</div>
+            <h2 class="detail-name" id="detail-name">高炉本体</h2>
+            <div class="detail-en" id="detail-en">BLAST FURNACE</div>
+            <div class="detail-state-row">
+              <span class="mini-chip online" id="detail-state">运行正常</span>
+              <span class="mini-chip" id="detail-category">冶炼核心</span>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <div class="section-label">FUNCTION / 功能描述</div>
+            <p class="detail-desc" id="detail-desc">高炉是全厂冶炼流程的核心反应器。炉料由炉顶装入，热风经风口鼓入，在高温还原气氛中完成铁矿石的还原与熔化，连续产出高温铁水。</p>
+          </div>
+
+          <div class="detail-section">
+            <div class="section-label">SPECIFICATION / 技术参数</div>
+            <div class="spec-grid" id="spec-grid"></div>
+          </div>
+
+          <div class="detail-section">
+            <div class="section-label">TELEMETRY / 实时遥测</div>
+            <div class="metric-rows">
+              <div class="metric-row heat">
+                <label>热负荷</label>
+                <div class="metric-track"><div class="metric-fill" id="meter-heat"></div></div>
+                <output id="telemetry-heat">25 °C</output>
+              </div>
+              <div class="metric-row">
+                <label>健康度</label>
+                <div class="metric-track"><div class="metric-fill" id="meter-health"></div></div>
+                <output id="telemetry-health">96.2 %</output>
+              </div>
+              <div class="metric-row">
+                <label>运行负载</label>
+                <div class="metric-track"><div class="metric-fill" id="meter-load"></div></div>
+                <output id="telemetry-load">74 %</output>
+              </div>
+            </div>
+            <div class="wave-box">
+              <div class="wave-grid"></div>
+              <svg viewBox="0 0 300 42" preserveAspectRatio="none">
+                <polyline class="wave-line" id="wave-line" points="0,26 20,22 40,28 60,18 80,24 100,15 120,23 140,19 160,27 180,17 200,22 220,14 240,24 260,20 280,26 300,21"></polyline>
+              </svg>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <div class="detail-actions">
+              <button class="detail-primary" id="detail-action">拆解部件 / ISOLATE</button>
+              <button class="detail-focus" id="focus-btn" title="聚焦该设备">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path>
+                  <circle cx="12" cy="12" r="7"></circle>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="detail-footnote">
+          <span>LAST SYNC <b id="last-sync">--:--:--</b></span>
+          <span>DATA INTEGRITY <b>99.8%</b></span>
+        </div>
+      </aside>
+
+      <svg id="leader-layer" aria-hidden="true">
+        <g id="leader-paths"></g>
+      </svg>
+      <div id="leader-tags" style="position:absolute;inset:0;pointer-events:none;overflow:hidden;"></div>
+      <div id="hover-tip">高炉本体 <span>BF-01</span></div>
+    </div>
+
+  <div class="process-panel glass" id="process-panel">
+    <div class="process-head">
+      <div class="process-head-left">
+        <div class="process-title">STEELMAKING PROCESS // 全流程冶炼</div>
+        <div class="process-live" id="process-live">SIMULATION LIVE</div>
+      </div>
+      <div class="process-percent" id="process-percent">0%</div>
+    </div>
+    <div class="stage-track" id="stage-track">
+      <div class="stage-node"><b>01</b><span>矿石上料</span></div>
+      <div class="stage-node"><b>02</b><span>高炉冶炼</span></div>
+      <div class="stage-node"><b>03</b><span>铁水转运</span></div>
+      <div class="stage-node"><b>04</b><span>转炉吹炼</span></div>
+      <div class="stage-node"><b>05</b><span>连铸成型</span></div>
+      <div class="stage-node"><b>06</b><span>成品下线</span></div>
+    </div>
+    <div class="process-bar"><i id="process-bar"></i></div>
+  </div>
+
+  <div class="dock-wrap">
+    <div class="dock">
+      <button class="control-btn" id="disassemble-btn" title="完整拆解全部设备 (E)">
+        <span class="btn-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="14" width="7" height="7"></rect>
+            <path d="M10 6.5h3.5M17.5 10v4M6.5 10v3.5M10 17.5h4"></path>
+          </svg>
+        </span>
+        <span class="btn-copy"><strong>完整拆解</strong><small>DISASSEMBLE ALL</small></span>
+      </button>
+      <button class="control-btn" id="assemble-btn" title="重新组装 (G)">
+        <span class="btn-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"></path>
+            <path d="M4 7.5l8 4.5 8-4.5M12 12v9"></path>
+          </svg>
+        </span>
+        <span class="btn-copy"><strong>重新组装</strong><small>REASSEMBLE</small></span>
+      </button>
+      <div class="dock-divider"></div>
+      <button class="control-btn ignite" id="ignite-btn" title="点火并模拟全流程冶炼 (I)">
+        <span class="btn-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M12 2.8c.8 3.2 3.4 4 4.6 6.4 1.5 2.9.2 6.4-2.2 7.8 0-2.1-.8-3.2-1.7-4.2.1 2.6-1.7 3.5-2.3 5.2-.3.9-.1 2 .5 2.8-2.6-.6-4.5-2.6-4.7-5.4-.2-2.4 1-4.3 2.5-5.8C10.2 8 11.5 5.7 12 2.8z"></path>
+          </svg>
+        </span>
+        <span class="btn-copy"><strong>点火冶炼</strong><small>IGNITION &amp; SMELT</small></span>
+      </button>
+      <button class="control-btn shutdown" id="shutdown-btn" title="紧急关机">
+        <span class="btn-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M12 3v8"></path>
+            <path d="M6.3 6.5a8 8 0 1 0 11.4 0"></path>
+          </svg>
+        </span>
+        <span class="btn-copy"><strong>紧急关机</strong><small>EMERGENCY STOP</small></span>
+      </button>
+      <div class="dock-divider"></div>
+      <button class="control-btn" id="reset-btn" title="视角复位 (R)">
+        <span class="btn-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"></path>
+            <circle cx="12" cy="12" r="3.2"></circle>
+          </svg>
+        </span>
+        <span class="btn-copy"><strong>视角复位</strong><small>RESET VIEW</small></span>
+      </button>
+    </div>
+    <div class="dock-hint">
+      <span>拖拽旋转</span><i>·</i><span>滚轮缩放</span><i>·</i><span>点击设备拆解</span><i>·</i><span>双击场景复位</span>
+    </div>
+  </div>
+
+  <div id="toast-stack"></div>
+
+  <div class="modal-backdrop" id="guide-modal">
+    <div class="guide-card">
+      <button class="guide-x" id="guide-x" aria-label="关闭">×</button>
+      <div class="guide-kicker">OPERATION PROTOCOL // 01</div>
+      <h2>欢迎进入智能钢厂数字孪生</h2>
+      <p>这是一座由代码实时生成的大型现代化钢厂。所有设备均由程序化几何构成，可自由拆解、检视并模拟从矿石到钢水的完整冶炼过程。</p>
+      <div class="guide-grid">
+        <div class="guide-step">
+          <b>01 / EXPLORE</b>
+          <strong>自由探索视角</strong>
+          <span>左键拖拽旋转，滚轮缩放，右键平移。双击场景可快速复位镜头。</span>
+        </div>
+        <div class="guide-step">
+          <b>02 / INSPECT</b>
+          <strong>拆解与检视</strong>
+          <span>点击任意设备即可触发爆炸拆解，查看内部机械结构；再次点击可重新组装。</span>
+        </div>
+        <div class="guide-step">
+          <b>03 / SIMULATE</b>
+          <strong>点火冶炼</strong>
+          <span>点击底部“点火冶炼”，观察矿石上料、高炉冶炼、转炉吹炼直至连铸成型的全过程。</span>
+        </div>
+        <div class="guide-step">
+          <b>04 / CONTROL</b>
+          <strong>完整控制</strong>
+          <span>底部按钮支持一键拆解、组装、关机与视角复位，右侧面板显示实时参数。</span>
+        </div>
+      </div>
+      <button class="guide-close" id="guide-enter">进入控制系统 / ENTER</button>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="loader-inner">
+      <div class="loader-orbit"><div class="loader-core"></div></div>
+      <div class="loader-title">INITIALIZING DIGITAL TWIN</div>
+      <div class="loader-sub" id="loader-sub">GENERATING PROCEDURAL GEOMETRY...</div>
+      <div class="loader-bar"><i></i></div>
+    </div>
+  </div>
+
+  <script>
+    window.__nexusBooted = false;
+    setTimeout(function () {
+      if (!window.__nexusBooted) {
+        var sub = document.getElementById('loader-sub');
+        if (sub) sub.textContent = 'CDN 资源加载超时 · 请检查网络连接后刷新页面';
+      }
+    }, 15000);
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    /* ============================================================
+       NEXUS STEELWORKS — procedural digital twin
+       All geometry, materials and effects are generated in code.
+       ============================================================ */
+
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const damp = (cur, target, speed, dt) => cur + (target - cur) * (1 - Math.exp(-speed * dt));
+    const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 5);
+    const fmt = n => Math.round(n).toLocaleString('en-US');
+
+    const COMPONENT_DEFS = [
+      {
+        id: 'furnace', code: 'BF-01', name: '高炉本体', en: 'BLAST FURNACE',
+        category: '冶炼核心', categoryEn: 'SMELTING CORE', state: '在线运行', position: [-5.6, 0, -1.2], anchor: [0, 9.6, 0],
+        desc: '高炉是全厂冶炼流程的核心反应器。炉料由炉顶装入，热风经风口鼓入，在高温还原气氛中完成铁矿石的还原与熔化，连续产出高温铁水。',
+        specs: [['有效容积', '4,800 m³'], ['设计产能', '420 万 t/a'], ['炉顶压力', '0.25 MPa'], ['热风温度', '1,250 °C']],
+        metrics: { heat: 0.82, heatLabel: '1,490 °C', health: 0.962, load: 0.74 }
+      },
+      {
+        id: 'stoves', code: 'HS-02', name: '热风炉组', en: 'HOT BLAST STOVES',
+        category: '热风系统', categoryEn: 'HOT BLAST', state: '蓄热中', position: [-12.6, 0, -6.4], anchor: [1.1, 10.4, 0.4],
+        desc: '四座蓄热式热风炉交替燃烧与送风，将冷风加热至 1,250 °C 后送入高炉风口，为炉内还原反应提供持续高温热源。',
+        specs: [['炉座数量', '4 座'], ['蓄热面积', '128,000 m²'], ['送风温度', '1,250 °C'], ['拱顶温度', '1,420 °C']],
+        metrics: { heat: 0.78, heatLabel: '1,250 °C', health: 0.944, load: 0.61 }
+      },
+      {
+        id: 'conveyor', code: 'CS-03', name: '上料输送系统', en: 'CHARGE CONVEYOR',
+        category: '上料系统', categoryEn: 'MATERIAL FEED', state: '运行中', position: [4.0, 0, -5.6], anchor: [0.2, 11.2, 0.5],
+        desc: '倾斜式胶带输送机将焦炭、烧结矿与球团矿从原料仓连续输送至高炉炉顶受料斗，通过无料钟布料器实现多环布料。',
+        specs: [['胶带宽度', '1,200 mm'], ['输送能力', '2,200 t/h'], ['提升倾角', '32°'], ['驱动功率', '4 × 315 kW']],
+        metrics: { heat: 0.18, heatLabel: '75 °C', health: 0.913, load: 0.52 }
+      },
+      {
+        id: 'converter', code: 'BOF-04', name: '氧气顶吹转炉', en: 'BASIC OXYGEN FURNACE',
+        category: '冶炼核心', categoryEn: 'STEELMAKING CORE', state: '待吹炼', position: [3.4, 0, 0.8], anchor: [0, 6.4, 0],
+        desc: '转炉通过顶吹氧枪向铁水熔池高速供氧，脱除碳、硅、锰、磷等元素，完成从铁水到钢水的快速冶炼，并通过倾动机构完成出钢。',
+        specs: [['公称容量', '260 t'], ['吹炼周期', '16 min'], ['供氧强度', '3.6 Nm³/t·min'], ['炉口直径', '3.2 m']],
+        metrics: { heat: 0.55, heatLabel: '1,120 °C', health: 0.951, load: 0.68 }
+      },
+      {
+        id: 'lance', code: 'OL-05', name: '氧枪供氧系统', en: 'OXYGEN LANCE',
+        category: '供氧系统', categoryEn: 'OXYGEN SUPPLY', state: '待命', position: [3.4, 8.85, 0.8], anchor: [0, 3.4, 0],
+        desc: '氧枪由升降卷扬、导向轨与多层套管组成。吹炼时枪体下降至炉口上方，通过拉瓦尔喷头将高压氧气超音速射入熔池。',
+        specs: [['枪身长度', '18.6 m'], ['氧气流量', '52,000 Nm³/h'], ['喷头孔数', '5 孔'], ['冷却水量', '180 m³/h']],
+        metrics: { heat: 0.22, heatLabel: '95 °C', health: 0.933, load: 0.44 }
+      },
+      {
+        id: 'ladle', code: 'LT-06', name: '钢包回转台', en: 'LADLE TURRET',
+        category: '物流系统', categoryEn: 'LOGISTICS', state: '回转中', position: [8.7, 0, 5.4], anchor: [0, 5.2, 0],
+        desc: '钢包回转台承担铁水与钢水的承接、转运和浇铸供给。双工位回转臂可在受包位与浇钢位之间快速切换，保证连铸节奏稳定。',
+        specs: [['承载能力', '300 t'], ['回转半径', '7.2 m'], ['回转速度', '0.8 rpm'], ['驱动功率', '2 × 75 kW']],
+        metrics: { heat: 0.68, heatLabel: '1,480 °C', health: 0.902, load: 0.57 }
+      },
+      {
+        id: 'caster', code: 'CC-07', name: '连铸生产线', en: 'CONTINUOUS CASTER',
+        category: '连铸系统', categoryEn: 'CONTINUOUS CASTING', state: '冷却中', position: [9.9, 0, 8.0], anchor: [3.6, 3.4, 0],
+        desc: '钢水经中间包注入结晶器，在保护渣与二冷喷淋作用下快速凝固，经扇形段矫直与拉矫机连续拉出，形成高致密度铸坯。',
+        specs: [['弧形半径', '9.5 m'], ['铸坯断面', '230 × 1,600 mm'], ['最大拉速', '1.6 m/min'], ['年产能', '380 万 t']],
+        metrics: { heat: 0.61, heatLabel: '1,540 °C', health: 0.924, load: 0.71 }
+      },
+      {
+        id: 'gas', code: 'GS-08', name: '煤气净化系统', en: 'GAS CLEANING',
+        category: '环保系统', categoryEn: 'ENVIRONMENT', state: '运行正常', position: [-13.3, 0, 3.2], anchor: [0.4, 8.2, 0],
+        desc: '高炉煤气经重力除尘、文氏管洗涤与环缝洗涤净化后，含尘量降至 10 mg/m³ 以下，再送入煤气管网作为热风炉与轧钢加热炉燃料。',
+        specs: [['处理风量', '480,000 m³/h'], ['除尘效率', '99.6%'], ['出口含尘', '≤ 10 mg/m³'], ['系统压降', '12 kPa']],
+        metrics: { heat: 0.24, heatLabel: '120 °C', health: 0.883, load: 0.49 }
+      },
+      {
+        id: 'silos', code: 'RM-09', name: '原料筒仓群', en: 'RAW MATERIAL SILOS',
+        category: '原料系统', categoryEn: 'RAW MATERIAL', state: '配料中', position: [13.8, 0, -9.0], anchor: [3.0, 10.0, 1.4],
+        desc: '筒仓群分别储存焦炭、烧结矿、球团矿与熔剂。仓底配置称量斗与振动给料机，按冶炼配方精确配料后送入上料输送系统。',
+        specs: [['单仓容积', '1,200 m³'], ['仓体数量', '6 座'], ['配料精度', '±0.3%'], ['卸料能力', '800 t/h']],
+        metrics: { heat: 0.08, heatLabel: '45 °C', health: 0.973, load: 0.38 }
+      },
+      {
+        id: 'control', code: 'MC-10', name: '主控中心', en: 'MASTER CONTROL',
+        category: '控制系统', categoryEn: 'CONTROL SYSTEM', state: '全时在线', position: [-12.7, 0, 10.2], anchor: [0, 4.6, 0],
+        desc: '主控中心集成全厂生产调度、工艺模型与设备状态监测。通过数字孪生平台实时映射现场运行数据，实现一键化冶炼与智能排产。',
+        specs: [['控制点位', '12,800'], ['数据刷新', '20 Hz'], ['冗余配置', '2oo3'], ['系统可用率', '99.98%']],
+        metrics: { heat: 0.12, heatLabel: '24 °C', health: 0.994, load: 0.33 }
+      }
+    ];
+
+    const STAGES = [
+      { short: '矿石上料', label: '原料上料', start: 0, end: 5.5, comp: 'conveyor', temp: 75, o2: 21, energy: 48, phase: '矿石正在输送至高炉炉顶' },
+      { short: '高炉冶炼', label: '高炉冶炼', start: 5.5, end: 13.5, comp: 'furnace', temp: 1490, o2: 25, energy: 86, phase: '炉内还原反应进行中' },
+      { short: '铁水转运', label: '铁水转运', start: 13.5, end: 18.5, comp: 'ladle', temp: 1480, o2: 27, energy: 66, phase: '高温铁水转运至转炉' },
+      { short: '转炉吹炼', label: '转炉吹炼', start: 18.5, end: 26.5, comp: 'converter', temp: 1680, o2: 99.6, energy: 95, phase: '顶吹氧气脱碳精炼' },
+      { short: '连铸成型', label: '连铸成型', start: 26.5, end: 33.5, comp: 'caster', temp: 1540, o2: 30, energy: 79, phase: '钢水凝固与连续拉坯' },
+      { short: '成品下线', label: '成品下线', start: 33.5, end: 36.5, comp: 'control', temp: 1518, o2: 21, energy: 54, phase: '铸坯切割与成品下线' }
+    ];
+
+    const state = {
+      selectedId: 'furnace',
+      hoveredId: null,
+      explodedAll: false,
+      simActive: false,
+      simTime: 0,
+      simDuration: 36.5,
+      simStage: -1,
+      simComplete: false,
+      sound: false,
+      ready: false,
+      lastSync: '--:--:--'
+    };
+
+    /* ---------- material library ---------- */
+    const MAT = {
+      steel: new THREE.MeshStandardMaterial({ color: 0x98a4b1, metalness: 0.93, roughness: 0.33 }),
+      steelLight: new THREE.MeshStandardMaterial({ color: 0xbec8d2, metalness: 0.9, roughness: 0.26 }),
+      steelDark: new THREE.MeshStandardMaterial({ color: 0x4c5864, metalness: 0.88, roughness: 0.46 }),
+      iron: new THREE.MeshStandardMaterial({ color: 0x38414b, metalness: 0.82, roughness: 0.55 }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x151d25, metalness: 0.7, roughness: 0.62 }),
+      black: new THREE.MeshStandardMaterial({ color: 0x080c11, metalness: 0.5, roughness: 0.78 }),
+      copper: new THREE.MeshStandardMaterial({ color: 0xa8673c, metalness: 0.9, roughness: 0.36 }),
+      concrete: new THREE.MeshStandardMaterial({ color: 0x3b444c, metalness: 0.15, roughness: 0.92 }),
+      yellow: new THREE.MeshStandardMaterial({ color: 0xd9a326, metalness: 0.45, roughness: 0.5 }),
+      cyan: new THREE.MeshStandardMaterial({ color: 0x0b3a4a, emissive: 0x2fd4ff, emissiveIntensity: 2.2, metalness: 0.5, roughness: 0.3 }),
+      cyanSoft: new THREE.MeshBasicMaterial({ color: 0x66e4ff, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false }),
+      hot: new THREE.MeshStandardMaterial({ color: 0x421408, emissive: 0xff5a1a, emissiveIntensity: 2.6, metalness: 0.3, roughness: 0.42 }),
+      hotBright: new THREE.MeshBasicMaterial({ color: 0xffa24d, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x1d4b5c, metalness: 0.1, roughness: 0.08, transmission: 0.55, transparent: true, opacity: 0.5, emissive: 0x0e3b4c, emissiveIntensity: 0.9 }),
+      smoke: new THREE.MeshBasicMaterial({ color: 0x6f8a99, transparent: true, opacity: 0.035, depthWrite: false })
+    };
+
+    /* ---------- geometry helpers ---------- */
+    function box(w, h, d, material, x = 0, y = 0, z = 0) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      m.position.set(x, y + h / 2, z);
+      return m;
+    }
+
+    function slab(w, h, d, material, x = 0, y = 0, z = 0) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      m.position.set(x, y, z);
+      return m;
+    }
+
+    function cyl(rTop, rBottom, h, material, x = 0, y = 0, z = 0, seg = 28) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, h, seg), material);
+      m.position.set(x, y + h / 2, z);
+      return m;
+    }
+
+    function cone(r, h, material, x = 0, y = 0, z = 0, seg = 24) {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), material);
+      m.position.set(x, y + h / 2, z);
+      return m;
+    }
+
+    function sphere(r, material, x = 0, y = 0, z = 0, ws = 24, hs = 16) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, ws, hs), material);
+      m.position.set(x, y, z);
+      return m;
+    }
+
+    function torus(r, tube, material, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 32, tseg = 8) {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, tseg, seg), material);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      return m;
+    }
+
+    function lathe(points, material, seg = 48) {
+      const pts = points.map(p => new THREE.Vector2(p[0], p[1]));
+      const m = new THREE.Mesh(new THREE.LatheGeometry(pts, seg), material);
+      return m;
+    }
+
+    function beamBetween(a, b, width, depth, material) {
+      const av = new THREE.Vector3(...a);
+      const bv = new THREE.Vector3(...b);
+      const dir = bv.clone().sub(av);
+      const len = dir.length();
+      const m = new THREE.Mesh(new THREE.BoxGeometry(width, depth, len), material);
+      m.position.copy(av).add(bv).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
+      return m;
+    }
+
+    function pipeBetween(a, b, radius, material, seg = 10) {
+      const av = new THREE.Vector3(...a);
+      const bv = new THREE.Vector3(...b);
+      const dir = bv.clone().sub(av);
+      const len = dir.length();
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, seg), material);
+      m.position.copy(av).add(bv).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      return m;
+    }
+
+    function curveTube(points, radius, material, tubular = 48, radial = 8) {
+      const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+      const geo = new THREE.TubeGeometry(curve, tubular, radius, radial, false);
+      return new THREE.Mesh(geo, material);
+    }
+
+    function boltRing(group, radius, y, count, material, size = 0.1) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(size, size, size * 1.4, 6), material);
+        b.position.set(Math.cos(a) * radius, y, Math.sin(a) * radius);
+        group.add(b);
+      }
+    }
+
+    function ladder(group, x, z, y0, y1, material = MAT.steelDark) {
+      const h = y1 - y0;
+      const a = beamBetween([x - 0.28, y0, z], [x - 0.28, y1, z], 0.06, 0.06, material);
+      const b = beamBetween([x + 0.28, y0, z], [x + 0.28, y1, z], 0.06, 0.06, material);
+      group.add(a, b);
+      for (let y = y0 + 0.3; y < y1; y += 0.42) {
+        group.add(beamBetween([x - 0.28, y, z], [x + 0.28, y, z], 0.05, 0.05, material));
+      }
+      void h;
+    }
+
+    function railing(group, cx, cz, radius, y, count, material = MAT.steelDark) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        group.add(beamBetween([cx + Math.cos(a) * radius, y, cz + Math.sin(a) * radius], [cx + Math.cos(a) * radius, y + 0.9, cz + Math.sin(a) * radius], 0.04, 0.04, material));
+      }
+      group.add(torus(radius, 0.035, material, cx, y + 0.9, cz, Math.PI / 2, 0, 0, 36, 6));
+    }
+
+    function setShadow(obj, cast = true, receive = true) {
+      obj.traverse(o => {
+        if (o.isMesh) {
+          o.castShadow = cast;
+          o.receiveShadow = receive;
+        }
+      });
+      return obj;
+    }
+
+    /* ============================================================
+       RENDERER / SCENE
+       ============================================================ */
+    const container = document.getElementById('scene-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02070d);
+    scene.fog = new THREE.FogExp2(0x02070d, 0.0068);
+
+    const camera = new THREE.PerspectiveCamera(41, window.innerWidth / window.innerHeight, 0.1, 500);
+    const DEFAULT_CAM = new THREE.Vector3(27, 17.5, 33);
+    const DEFAULT_TARGET = new THREE.Vector3(-0.8, 6.2, 0.4);
+    camera.position.copy(DEFAULT_CAM);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
+    Object.values(MAT).forEach(m => {
+      if (m && m.isMeshStandardMaterial) m.envMapIntensity = 0.72;
+    });
+
+    const composer = new EffectComposer(renderer);
+    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    composer.setSize(window.innerWidth, window.innerHeight);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.72, 0.72, 0.62);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(DEFAULT_TARGET);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.screenSpacePanning = true;
+    controls.minDistance = 7;
+    controls.maxDistance = 120;
+    controls.maxPolarAngle = Math.PI * 0.497;
+    controls.rotateSpeed = 0.62;
+    controls.zoomSpeed = 0.8;
+    controls.panSpeed = 0.7;
+    controls.update();
+
+    /* ---------- lighting ---------- */
+    const hemi = new THREE.HemisphereLight(0x8ecbff, 0x080d13, 0.62);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xd8eeff, 2.35);
+    keyLight.position.set(22, 34, 18);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 110;
+    keyLight.shadow.camera.left = -34;
+    keyLight.shadow.camera.right = 34;
+    keyLight.shadow.camera.top = 34;
+    keyLight.shadow.camera.bottom = -34;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x2c86ff, 1.05);
+    fillLight.position.set(-26, 16, -22);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x7de8ff, 0.52);
+    rimLight.position.set(-8, 12, 30);
+    scene.add(rimLight);
+
+    const ambient = new THREE.AmbientLight(0x123047, 0.38);
+    scene.add(ambient);
+
+    const furnaceLight = new THREE.PointLight(0xff6a22, 0, 26, 2);
+    furnaceLight.position.set(-4.4, 4.0, 0.8);
+    scene.add(furnaceLight);
+
+    const converterLight = new THREE.PointLight(0xff7a2a, 0, 20, 2);
+    converterLight.position.set(3.4, 9.2, 0.8);
+    scene.add(converterLight);
+
+    const ladleLight = new THREE.PointLight(0xff5a22, 0, 16, 2);
+    ladleLight.position.set(8.7, 5.2, 5.4);
+    scene.add(ladleLight);
+
+    const castLight = new THREE.PointLight(0xff8a3a, 0, 14, 2);
+    castLight.position.set(11.6, 3.2, 8.0);
+    scene.add(castLight);
+
+    const sceneLights = { keyLight, fillLight, rimLight, furnaceLight, converterLight, ladleLight, castLight };
+
+    /* ---------- generated glow texture ---------- */
+    function makeGlowTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.18, 'rgba(255,255,255,0.72)');
+      g.addColorStop(0.45, 'rgba(255,255,255,0.18)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+    const GLOW_TEX = makeGlowTexture();
+
+    function glowSprite(color, size, opacity = 1) {
+      const material = new THREE.SpriteMaterial({
+        map: GLOW_TEX, color, transparent: true, opacity,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const s = new THREE.Sprite(material);
+      s.scale.set(size, size, 1);
+      return s;
+    }
+
+    /* ---------- background dome ---------- */
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {},
+      vertexShader: 'varying vec3 vWorld; void main(){ vWorld = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying vec3 vWorld; void main(){ float h = clamp(normalize(vWorld).y, -0.2, 1.0); vec3 low = vec3(0.004,0.010,0.020); vec3 mid = vec3(0.008,0.030,0.050); vec3 high = vec3(0.012,0.055,0.085); vec3 col = mix(low, mid, smoothstep(-0.15,0.22,h)); col = mix(col, high, smoothstep(0.2,0.85,h)); gl_FragColor = vec4(col,1.0); }'
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 16), skyMat);
+    scene.add(sky);
+
+    /* ---------- ground / platform ---------- */
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(150, 64),
+      new THREE.MeshStandardMaterial({ color: 0x05090e, metalness: 0.4, roughness: 0.92 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.62;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x111820, metalness: 0.72, roughness: 0.62 });
+    const deck = slab(46, 0.5, 34, deckMat, 0, -0.25, 0);
+    deck.receiveShadow = true;
+    scene.add(deck);
+
+    const deckTop = slab(44.4, 0.08, 32.4, new THREE.MeshStandardMaterial({ color: 0x1a242e, metalness: 0.78, roughness: 0.53 }), 0, 0.02, 0);
+    deckTop.receiveShadow = true;
+    scene.add(deckTop);
+
+    // glowing perimeter strips
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0x2ad4ff, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
+    [[0, 15.9, 43], [0, -15.9, 43]].forEach(([x, z, w]) => {
+      const s = slab(w, 0.045, 0.09, stripMat, x, 0.09, z);
+      scene.add(s);
+    });
+    [[21.9, 0, 31], [-21.9, 0, 31]].forEach(([x, z, d]) => {
+      const s = slab(0.09, 0.045, d, stripMat, x, 0.09, z);
+      scene.add(s);
+    });
+
+    // technical grid
+    const gridPts = [];
+    for (let x = -22; x <= 22; x += 2) {
+      gridPts.push(x, 0.08, -16, x, 0.08, 16);
+    }
+    for (let z = -16; z <= 16; z += 2) {
+      gridPts.push(-22, 0.08, z, 22, 0.08, z);
+    }
+    const gridGeo = new THREE.BufferGeometry();
+    gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
+    const grid = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x1a5068, transparent: true, opacity: 0.36 }));
+    scene.add(grid);
+
+    // concentric scanning rings
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x2ecfff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 1; i <= 4; i++) {
+      const r = 5.5 * i;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.045, r + 0.045, 128), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      scene.add(ring);
+    }
+
+    // radial ticks at the plant perimeter
+    const tickMat = new THREE.MeshBasicMaterial({ color: 0x1e8fb5, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const tick = slab(0.45, 0.02, 0.07, tickMat, Math.cos(a) * 21.2, 0.07, Math.sin(a) * 15.2);
+      tick.rotation.y = -a;
+      scene.add(tick);
+    }
+
+    // perimeter light bollards
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const x = Math.cos(a) * 21.6;
+      const z = Math.sin(a) * 15.6;
+      const pole = cyl(0.055, 0.075, 1.1, MAT.steelDark, x, 0.05, z, 8);
+      pole.castShadow = true;
+      scene.add(pole);
+      const lamp = slab(0.16, 0.05, 0.16, MAT.cyan, x, 1.12, z);
+      scene.add(lamp);
+      const halo = glowSprite(0x2ad4ff, 1.3, 0.35);
+      halo.position.set(x, 1.16, z);
+      scene.add(halo);
+    }
+
+    /* ---------- atmosphere dust ---------- */
+    const dustCount = 760;
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (Math.random() - 0.5) * 58;
+      dustPos[i * 3 + 1] = Math.random() * 28;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 44;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+      color: 0x77b8d4, size: 0.075, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+    }));
+    scene.add(dust);
+
+    /* ---------- scene roots ---------- */
+    const equipmentRoot = new THREE.Group();
+    equipmentRoot.name = 'EQUIPMENT';
+    scene.add(equipmentRoot);
+    const decorRoot = new THREE.Group();
+    decorRoot.name = 'PLANT_DECOR';
+    scene.add(decorRoot);
+    const fxRoot = new THREE.Group();
+    fxRoot.name = 'FX';
+    scene.add(fxRoot);
+
+    const COMPONENTS = [];
+    const COMPONENT_MAP = {};
+    const PICKABLES = [];
+
+    function registerComponent(def) {
+      const group = new THREE.Group();
+      group.name = 'COMP_' + def.id;
+      group.position.fromArray(def.position);
+      equipmentRoot.add(group);
+      const comp = {
+        ...def,
+        group,
+        parts: [],
+        meshes: [],
+        outlines: [],
+        outlineMat: new THREE.MeshBasicMaterial({
+          color: 0x37d8ff, side: THREE.BackSide, transparent: true, opacity: 0.0,
+          blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+        }),
+        edgeMat: new THREE.LineBasicMaterial({
+          color: 0x8beeff, transparent: true, opacity: 0.0, depthWrite: false, depthTest: true
+        }),
+        target: 0,
+        explode: 0,
+        refs: {},
+        hotspot: null,
+        labelVisible: false
+      };
+      COMPONENTS.push(comp);
+      COMPONENT_MAP[def.id] = comp;
+      return comp;
+    }
+
+    function addPart(comp, object, offset = [0, 0, 0]) {
+      if (!object.parent) comp.group.add(object);
+      const base = object.position.clone();
+      comp.parts.push({ object, base, offset: new THREE.Vector3(offset[0], offset[1], offset[2]) });
+      return object;
+    }
+
+    /* ---------- camera tween ---------- */
+    const camTween = {
+      active: false, time: 0, duration: 1.4,
+      fromPos: new THREE.Vector3(), toPos: new THREE.Vector3(),
+      fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3()
+    };
+
+    function flyCamera(pos, target, duration = 1.4) {
+      camTween.fromPos.copy(camera.position);
+      camTween.toPos.copy(pos);
+      camTween.fromTarget.copy(controls.target);
+      camTween.toTarget.copy(target);
+      camTween.time = 0;
+      camTween.duration = duration;
+      camTween.active = true;
+      controls.enabled = false;
+    }
+
+    function resetView() {
+      flyCamera(DEFAULT_CAM, DEFAULT_TARGET, 1.35);
+      toast('视角已复位 / VIEW RESET');
+    }
+
+    /* ============================================================
+       COMPONENT BUILDERS
+       ============================================================ */
+    function barBetween(a, b, width, height, material) {
+      const av = new THREE.Vector3(...a);
+      const bv = new THREE.Vector3(...b);
+      const dir = bv.clone().sub(av);
+      const len = dir.length();
+      const m = new THREE.Mesh(new THREE.BoxGeometry(width, height, len), material);
+      m.position.copy(av).add(bv).multiplyScalar(0.5);
+      m.lookAt(bv);
+      return m;
+    }
+
+    /* ---------- 01 blast furnace ---------- */
+    function buildFurnace(comp) {
+      const g = comp.group;
+
+      addPart(comp, cyl(5.2, 5.6, 0.85, MAT.concrete, 0, 0, 0, 44), [0, -1.0, 0]);
+
+      const hearth = cyl(3.55, 4.15, 2.3, MAT.steelDark, 0, 0.8, 0, 44);
+      addPart(comp, hearth, [0, -0.45, 0]);
+
+      const shell = lathe([
+        [3.45, 0], [4.05, 1.9], [4.35, 4.2], [4.05, 6.2],
+        [3.62, 8.2], [3.25, 10.3], [3.02, 12.2], [3.18, 12.8]
+      ], MAT.steel, 52);
+      shell.position.y = 0.9;
+      addPart(comp, shell, [0, 0.1, 0]);
+
+      // circumferential bands
+      const bands = [[1.35, 4.22], [3.1, 4.38], [5.1, 4.2], [7.25, 3.78], [9.5, 3.42], [11.35, 3.08], [12.72, 3.16]];
+      bands.forEach(([y, r], i) => {
+        const b = torus(r, 0.11, MAT.steelLight, 0, y + 0.9, 0, Math.PI / 2, 0, 0, 48, 7);
+        addPart(comp, b, [0, i * 0.06, 0]);
+      });
+
+      // vertical stiffener ribs
+      const ribs = new THREE.Group();
+      const ribCount = 20;
+      for (let i = 0; i < ribCount; i++) {
+        const a = (i / ribCount) * Math.PI * 2;
+        const rAtY = 3.85;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.16, 9.4, 0.34), MAT.steelDark);
+        rib.position.set(Math.cos(a) * rAtY, 6.8, Math.sin(a) * rAtY);
+        rib.rotation.y = Math.PI / 2 - a;
+        ribs.add(rib);
+      }
+      addPart(comp, ribs, [0, 0, 0]);
+
+      // bustle pipe + tuyeres
+      const bustle = new THREE.Group();
+      bustle.add(torus(4.9, 0.3, MAT.copper, 0, 3.05, 0, Math.PI / 2, 0, 0, 64, 9));
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        const outer = [Math.cos(a) * 4.8, 3.05, Math.sin(a) * 4.8];
+        const inner = [Math.cos(a) * 4.08, 3.05, Math.sin(a) * 4.08];
+        bustle.add(pipeBetween(outer, inner, 0.12, MAT.copper, 8));
+      }
+      bustle.add(pipeBetween([4.9, 3.05, 0], [5.7, 4.1, 0], 0.26, MAT.copper));
+      addPart(comp, bustle, [1.4, 0, 0]);
+
+      // support legs
+      const legs = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        const foot = [Math.cos(a) * 5.1, 0.1, Math.sin(a) * 5.2];
+        const head = [Math.cos(a) * 4.05, 3.3, Math.sin(a) * 4.12];
+        legs.add(beamBetween(foot, head, 0.42, 0.42, MAT.steelDark));
+        legs.add(box(1.0, 0.24, 1.0, MAT.concrete, foot[0], 0.02, foot[2]));
+      }
+      addPart(comp, legs, [0, -0.4, 0]);
+
+      // access platforms and stairs
+      const platforms = new THREE.Group();
+      [7.55, 10.4, 12.9].forEach((y, idx) => {
+        const rOuter = idx === 2 ? 3.9 : 4.5;
+        const rInner = idx === 2 ? 2.85 : 3.35;
+        const deckRing = new THREE.Mesh(new THREE.RingGeometry(rInner, rOuter, 64), MAT.steelDark);
+        deckRing.rotation.x = -Math.PI / 2;
+        deckRing.position.y = y + 0.9;
+        platforms.add(deckRing);
+        railing(platforms, 0, 0, rOuter + 0.03, y + 1.0, 22, MAT.steelDark);
+      });
+      const stairGroup = new THREE.Group();
+      for (let i = 0; i < 54; i++) {
+        const t = i / 53;
+        const a = 0.6 + t * Math.PI * 4.2;
+        const y = 0.9 + t * 12.0;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.07, 0.42), MAT.steelDark);
+        step.position.set(Math.cos(a) * 4.72, y, Math.sin(a) * 4.72);
+        step.rotation.y = -a + Math.PI / 2;
+        stairGroup.add(step);
+        if (i % 2 === 0) {
+          stairGroup.add(beamBetween([Math.cos(a) * 5.2, y, Math.sin(a) * 5.2], [Math.cos(a) * 5.2, y + 0.95, Math.sin(a) * 5.2], 0.035, 0.035, MAT.steelDark));
+        }
+      }
+      platforms.add(stairGroup);
+      addPart(comp, platforms, [-1.7, 0, -1.5]);
+
+      // top charge assembly + gas takeoff
+      const top = new THREE.Group();
+      top.add(torus(3.18, 0.15, MAT.steelLight, 0, 13.75, 0, Math.PI / 2, 0, 0, 48, 8));
+      top.add(cyl(3.35, 3.35, 0.16, MAT.steelDark, 0, 13.62, 0, 48));
+      railing(top, 0, 0, 3.35, 13.78, 20, MAT.steelDark);
+      const throat = cyl(1.05, 1.55, 1.15, MAT.steelDark, 0, 13.75, 0, 28);
+      top.add(throat);
+      top.add(torus(1.12, 0.1, MAT.cyan, 0, 14.9, 0, Math.PI / 2, 0, 0, 32, 7));
+      top.add(cyl(0.9, 0.9, 0.18, MAT.steelLight, 0, 14.88, 0, 24));
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        top.add(pipeBetween([Math.cos(a) * 2.4, 13.7, Math.sin(a) * 2.4], [Math.cos(a) * 2.25, 14.6, Math.sin(a) * 2.25], 0.16, MAT.copper));
+      }
+      addPart(comp, top, [0, 2.0, 0]);
+
+      const downcomerPts = [
+        [-2.2, 13.55, 0.1], [-3.9, 13.1, 0.7], [-5.3, 11.5, 0.9],
+        [-6.0, 9.0, 0.8], [-6.15, 7.0, 0.6]
+      ];
+      const downcomer = curveTube(downcomerPts, 0.46, MAT.steelDark, 52, 10);
+      addPart(comp, downcomer, [2.4, 1.0, 1.0]);
+      const downRing1 = torus(0.5, 0.06, MAT.steelLight, -5.3, 11.5, 0.9, 0, 0, 0, 20, 6);
+      addPart(comp, downRing1, [2.4, 1.0, 1.0]);
+
+      // tap hole and tapping platform
+      const tap = new THREE.Group();
+      tap.add(pipeBetween([2.55, 1.65, 2.95], [3.75, 1.45, 4.35], 0.22, MAT.copper, 12));
+      tap.add(box(0.55, 0.55, 0.55, MAT.steelDark, 3.68, 1.3, 4.28));
+      const tapGlow = glowSprite(0xff7a2a, 1.15, 0.75);
+      tapGlow.position.set(3.95, 1.42, 4.55);
+      tap.add(tapGlow);
+      comp.refs.tapGlow = tapGlow;
+      addPart(comp, tap, [1.4, -0.55, 1.5]);
+
+      // interior heat core (visible when exploded)
+      const core = new THREE.Group();
+      const inner = cyl(1.5, 2.1, 8.2, new THREE.MeshStandardMaterial({
+        color: 0x280c05, emissive: 0xff5a1f, emissiveIntensity: 0.55, metalness: 0.2, roughness: 0.8
+      }), 0, 1.4, 0, 24);
+      core.add(inner);
+      const glow = glowSprite(0xff6a2a, 7.2, 0.18);
+      glow.position.set(0, 5.4, 0);
+      core.add(glow);
+      addPart(comp, core, [0, 0.3, 0]);
+
+      comp.refs.tap = new THREE.Vector3(3.95, 1.4, 4.55);
+      comp.refs.top = new THREE.Vector3(0, 14.9, 0);
+      comp.refs.vessel = shell;
+      return g;
+    }
+
+    /* ---------- 02 hot blast stoves ---------- */
+    function buildStoves(comp) {
+      const g = comp.group;
+      const stovePositions = [[0, -3.35], [0, -1.12], [0, 1.12], [0, 3.35]];
+      stovePositions.forEach(([x, z], idx) => {
+        const st = new THREE.Group();
+        st.position.set(x, 0, z);
+        st.add(cyl(1.55, 1.7, 0.45, MAT.concrete, 0, 0, 0, 28));
+        st.add(cyl(1.08, 1.15, 9.1, MAT.steel, 0, 0.42, 0, 32));
+        const dome = sphere(1.1, MAT.steel, 0, 9.5, 0, 32, 18);
+        dome.scale.y = 0.72;
+        st.add(dome);
+        st.add(torus(1.14, 0.08, MAT.steelLight, 0, 8.7, 0, Math.PI / 2, 0, 0, 36, 6));
+        [1.5, 3.35, 5.2, 7.05, 8.55].forEach(y => {
+          st.add(torus(1.09, 0.075, MAT.steelDark, 0, y, 0, Math.PI / 2, 0, 0, 32, 6));
+        });
+        st.add(cyl(0.36, 0.46, 1.2, MAT.copper, 0.72, 1.1, 0.55, 16));
+        st.add(pipeBetween([1.05, 1.7, 0.45], [1.65, 2.55, 0.75], 0.2, MAT.copper));
+        st.add(torus(0.23, 0.06, MAT.steelDark, 1.65, 2.58, 0.75, 0, 0, 0, 18, 6));
+        st.add(cyl(0.18, 0.24, 1.7, MAT.steelDark, -0.25, 9.9, 0, 14));
+        ladder(st, -1.25, 0.15, 0.8, 8.9);
+        boltRing(st, 1.16, 0.6, 16, MAT.steelDark, 0.055);
+        const nodeLight = glowSprite(0x2fd4ff, 0.5, 0.5);
+        nodeLight.position.set(0, 10.35, 0.4);
+        st.add(nodeLight);
+        addPart(comp, st, [(idx - 1.5) * 1.1, idx * 0.45, (idx % 2 === 0 ? 1 : -1) * 1.2]);
+      });
+
+      // hot blast main
+      const main = new THREE.Group();
+      main.add(pipeBetween([2.0, 1.15, -4.4], [2.0, 1.15, 4.4], 0.34, MAT.steelDark, 16));
+      for (let i = 0; i < 4; i++) {
+        const z = stovePositions[i][1];
+        main.add(pipeBetween([1.55, 1.15, z], [2.0, 1.15, z], 0.22, MAT.copper, 10));
+        main.add(torus(0.28, 0.07, MAT.steelLight, 2.0, 1.15, z, 0, 0, 0, 18, 6));
+      }
+      main.add(pipeBetween([2.0, 1.15, -4.4], [3.5, 1.15, -4.4], 0.34, MAT.steelDark, 14));
+      main.add(pipeBetween([3.5, 1.15, -4.4], [3.5, 3.4, -4.4], 0.34, MAT.steelDark, 14));
+      main.add(curveTube([[3.5, 3.4, -4.4], [4.1, 5.3, -4.0], [5.6, 5.9, -3.2], [7.2, 6.3, -2.4]], 0.3, MAT.copper, 36, 8));
+      addPart(comp, main, [-1.7, 0, -0.7]);
+
+      // exhaust manifold and platforms
+      const exhaust = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        exhaust.add(pipeBetween([0, 10.2, stovePositions[i][1]], [0, 10.2, stovePositions[i][1] + 0.9 * (i < 2 ? 1 : -1)], 0.18, MAT.steelDark));
+      }
+      exhaust.add(pipeBetween([0, 10.2, -2.45], [0, 10.2, 2.45], 0.26, MAT.steelDark, 12));
+      exhaust.add(cyl(0.5, 0.65, 5.2, MAT.steelDark, 0, 10.4, 3.35, 20));
+      exhaust.add(torus(0.7, 0.1, MAT.cyan, 0, 15.6, 3.35, Math.PI / 2, 0, 0, 24, 6));
+      addPart(comp, exhaust, [0.8, 1.4, 1.3]);
+
+      comp.refs.group = g;
+      return g;
+    }
+
+    /* ---------- 03 charge conveyor ---------- */
+    function buildConveyor(comp) {
+      const g = comp.group;
+      const start = [9.8, 9.0, -3.4];
+      const end = [-9.1, 13.15, 4.5];
+
+      const belt = new THREE.Group();
+      belt.add(barBetween(start, end, 1.45, 0.18, MAT.dark));
+      const sideOffset = new THREE.Vector3(0, 0.18, 0.78);
+      const a1 = new THREE.Vector3(...start).add(sideOffset);
+      const b1 = new THREE.Vector3(...end).add(sideOffset);
+      const a2 = new THREE.Vector3(...start).add(sideOffset.clone().multiplyScalar(-1));
+      const b2 = new THREE.Vector3(...end).add(sideOffset.clone().multiplyScalar(-1));
+      belt.add(barBetween(a1.toArray(), b1.toArray(), 0.1, 0.34, MAT.steelDark));
+      belt.add(barBetween(a2.toArray(), b2.toArray(), 0.1, 0.34, MAT.steelDark));
+      for (let i = 1; i < 30; i++) {
+        const t = i / 30;
+        const p = new THREE.Vector3(...start).lerp(new THREE.Vector3(...end), t);
+        belt.add(slab(1.36, 0.03, 0.12, MAT.steelLight, p.x, p.y + 0.11, p.z));
+      }
+      addPart(comp, belt, [0, 1.65, 0]);
+
+      const truss = new THREE.Group();
+      const tv = new THREE.Vector3(...start);
+      const ev = new THREE.Vector3(...end);
+      const bottomStart = tv.clone().add(new THREE.Vector3(0, -1.55, 0));
+      const bottomEnd = ev.clone().add(new THREE.Vector3(0, -1.35, 0));
+      truss.add(barBetween(bottomStart.toArray(), bottomEnd.toArray(), 0.8, 0.16, MAT.steelDark));
+      [0.82, -0.82].forEach(off => {
+        truss.add(barBetween([tv.x, tv.y + 0.05, tv.z + off], [ev.x, ev.y + 0.05, ev.z + off], 0.13, 0.13, MAT.steelDark));
+        truss.add(barBetween([bottomStart.x, bottomStart.y, bottomStart.z + off], [bottomEnd.x, bottomEnd.y, bottomEnd.z + off], 0.13, 0.13, MAT.steelDark));
+      });
+      for (let i = 0; i < 17; i++) {
+        const t0 = i / 17;
+        const t1 = (i + 0.55) / 17;
+        const p0 = tv.clone().lerp(ev, t0);
+        const p1 = bottomStart.clone().lerp(bottomEnd, t1);
+        truss.add(barBetween([p0.x, p0.y, p0.z + 0.82], [p1.x, p1.y, p1.z + 0.82], 0.075, 0.075, MAT.steelDark));
+        truss.add(barBetween([p0.x, p0.y, p0.z - 0.82], [p1.x, p1.y, p1.z - 0.82], 0.075, 0.075, MAT.steelDark));
+        const p2 = tv.clone().lerp(ev, t0);
+        const p3 = bottomStart.clone().lerp(bottomEnd, t1);
+        truss.add(barBetween([p2.x, p2.y, p2.z + 0.82], [p3.x, p3.y, p3.z - 0.82], 0.055, 0.055, MAT.steelDark));
+      }
+      addPart(comp, truss, [0, 0, 0]);
+
+      const supports = new THREE.Group();
+      [0.16, 0.38, 0.6, 0.82].forEach((t, idx) => {
+        const top = tv.clone().lerp(ev, t).add(new THREE.Vector3(0, -1.35, 0));
+        const baseX = top.x;
+        const baseZ = top.z;
+        const pad = box(1.5, 0.22, 1.5, MAT.concrete, baseX, 0.06, baseZ);
+        supports.add(pad);
+        supports.add(beamBetween([baseX - 1.0, 0.2, baseZ - 1.0], [top.x, top.y, top.z - 0.7], 0.26, 0.26, MAT.steelDark));
+        supports.add(beamBetween([baseX + 1.0, 0.2, baseZ - 1.0], [top.x, top.y, top.z - 0.7], 0.26, 0.26, MAT.steelDark));
+        supports.add(beamBetween([baseX - 1.0, 0.2, baseZ + 1.0], [top.x, top.y, top.z + 0.7], 0.26, 0.26, MAT.steelDark));
+        supports.add(beamBetween([baseX + 1.0, 0.2, baseZ + 1.0], [top.x, top.y, top.z + 0.7], 0.26, 0.26, MAT.steelDark));
+        supports.add(beamBetween([baseX, 1.1, baseZ - 1.0], [baseX, 1.1, baseZ + 1.0], 0.14, 0.14, MAT.steelDark));
+        if (idx < 3) {
+          supports.add(beamBetween([baseX - 0.7, 0.35, baseZ], [baseX + 0.55, top.y - 0.3, baseZ], 0.13, 0.13, MAT.steelDark));
+        }
+      });
+      addPart(comp, supports, [-1.9, 0, -1.2]);
+
+      const drive = new THREE.Group();
+      const drivePos = new THREE.Vector3(...start);
+      drive.add(box(2.4, 1.5, 2.1, MAT.steelDark, drivePos.x + 1.2, drivePos.y - 0.9, drivePos.z));
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.7, 24), MAT.steelLight);
+      drum.rotation.x = Math.PI / 2;
+      drum.position.set(drivePos.x + 1.2, drivePos.y + 0.1, drivePos.z);
+      drive.add(drum);
+      const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.35, 18), MAT.copper);
+      motor.rotation.z = Math.PI / 2;
+      motor.position.set(drivePos.x + 2.1, drivePos.y - 0.55, drivePos.z + 1.35);
+      drive.add(motor);
+      drive.add(torus(0.7, 0.12, MAT.yellow, drivePos.x + 1.2, drivePos.y + 0.1, drivePos.z + 0.9, 0, 0, 0, 28, 6));
+      addPart(comp, drive, [2.1, 0, 0]);
+
+      const walkway = new THREE.Group();
+      const offset = new THREE.Vector3(0, -0.55, 1.55);
+      const w1 = tv.clone().add(offset);
+      const w2 = ev.clone().add(offset);
+      walkway.add(barBetween(w1.toArray(), w2.toArray(), 0.95, 0.09, MAT.steelDark));
+      for (let i = 0; i <= 12; i++) {
+        const p = w1.clone().lerp(w2, i / 12);
+        walkway.add(beamBetween([p.x, p.y, p.z + 0.55], [p.x, p.y + 0.85, p.z + 0.55], 0.035, 0.035, MAT.steelDark));
+      }
+      addPart(comp, walkway, [0, -1.2, 1.4]);
+
+      comp.refs.start = new THREE.Vector3(...start);
+      comp.refs.end = new THREE.Vector3(...end);
+      comp.refs.belt = belt;
+      return g;
+    }
+
+    /* ---------- 04 basic oxygen furnace ---------- */
+    function buildConverter(comp) {
+      const g = comp.group;
+
+      const base = new THREE.Group();
+      base.add(box(9.2, 0.55, 7.6, MAT.concrete, 0, 0, 0));
+      base.add(cyl(4.7, 4.95, 0.22, MAT.steelDark, 0, 0.55, 0, 48));
+      for (let i = -4; i <= 4; i++) {
+        base.add(slab(0.34, 0.03, 0.55, MAT.yellow, i * 0.95, 0.58, 3.75));
+      }
+      addPart(comp, base, [0, -1.25, 0]);
+
+      const frame = new THREE.Group();
+      [[-3.0, -2.55], [3.0, -2.55], [-3.0, 2.55], [3.0, 2.55]].forEach(([x, z]) => {
+        frame.add(box(0.46, 6.25, 0.46, MAT.steelDark, x, 0.7, z));
+        frame.add(box(0.9, 0.18, 0.9, MAT.steelDark, x, 0.52, z));
+      });
+      frame.add(box(6.7, 0.36, 0.4, MAT.steelDark, 0, 6.55, -2.55));
+      frame.add(box(6.7, 0.36, 0.4, MAT.steelDark, 0, 6.55, 2.55));
+      frame.add(box(0.4, 0.36, 5.5, MAT.steelDark, -3.0, 6.55, 0));
+      frame.add(box(0.4, 0.36, 5.5, MAT.steelDark, 3.0, 6.55, 0));
+      addPart(comp, frame, [-1.4, 0, 0]);
+
+      const vesselGroup = new THREE.Group();
+      const vessel = lathe([
+        [0.9, 0], [1.7, 0.6], [2.25, 1.9], [2.62, 3.6],
+        [2.68, 5.25], [2.55, 6.35], [2.87, 7.35], [3.02, 7.72], [2.98, 7.82]
+      ], MAT.steelDark, 52);
+      vessel.position.y = 0.95;
+      vesselGroup.add(vessel);
+      const lining = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.88, 2.88, 7.15, 48, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x1c0805, emissive: 0xff4d14, emissiveIntensity: 0.22, side: THREE.DoubleSide, metalness: 0.35, roughness: 0.72 })
+      );
+      lining.position.y = 4.5;
+      vesselGroup.add(lining);
+      const bath = cyl(2.42, 2.3, 0.14, new THREE.MeshStandardMaterial({ color: 0x2a0a04, emissive: 0xff5a1a, emissiveIntensity: 0.6, metalness: 0.2, roughness: 0.5 }), 0, 1.6, 0, 36);
+      vesselGroup.add(bath);
+      vesselGroup.add(torus(3.0, 0.17, MAT.steelLight, 0, 8.58, 0, Math.PI / 2, 0, 0, 56, 8));
+      vesselGroup.add(torus(2.7, 0.09, MAT.steelDark, 0, 6.7, 0, Math.PI / 2, 0, 0, 48, 6));
+      const spout = box(0.95, 0.35, 1.5, MAT.steelLight, 2.55, 6.95, -0.45);
+      spout.rotation.z = -0.25;
+      vesselGroup.add(spout);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        vesselGroup.add(beamBetween([Math.cos(a) * 2.72, 5.4, Math.sin(a) * 2.72], [Math.cos(a) * 2.95, 7.3, Math.sin(a) * 2.95], 0.09, 0.09, MAT.steelDark));
+      }
+      addPart(comp, vesselGroup, [0, 1.05, 0]);
+      comp.refs.vessel = vesselGroup;
+      comp.refs.bath = bath;
+
+      const trunnion = new THREE.Group();
+      trunnion.add(torus(3.32, 0.26, MAT.steelLight, 0, 6.0, 0, Math.PI / 2, 0, 0, 64, 10));
+      trunnion.add(pipeBetween([-3.4, 6.0, 0], [-2.95, 6.0, 0], 0.42, MAT.copper, 14));
+      trunnion.add(pipeBetween([2.95, 6.0, 0], [3.4, 6.0, 0], 0.42, MAT.copper, 14));
+      trunnion.add(cyl(0.78, 0.78, 0.5, MAT.steelDark, -3.72, 5.75, 0, 18).rotateX(Math.PI / 2));
+      trunnion.add(cyl(0.78, 0.78, 0.5, MAT.steelDark, 3.22, 5.75, 0, 18).rotateX(Math.PI / 2));
+      addPart(comp, trunnion, [1.5, 0, 0.2]);
+
+      const drive = new THREE.Group();
+      drive.add(box(1.35, 2.0, 1.8, MAT.steelDark, -4.35, 4.75, -0.2));
+      const gear = torus(1.15, 0.2, MAT.copper, -4.0, 6.0, 0.85, 0, 0, 0, 40, 9);
+      drive.add(gear);
+      const gearDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 2.35, 20), MAT.steelLight);
+      gearDisc.rotation.x = Math.PI / 2;
+      gearDisc.position.set(-4.0, 6.0, 0.1);
+      drive.add(gearDisc);
+      const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.3, 18), MAT.copper);
+      motor.rotation.z = Math.PI / 2;
+      motor.position.set(-5.3, 5.2, 0.2);
+      drive.add(motor);
+      addPart(comp, drive, [2.4, 0, -1.4]);
+
+      const walkway = new THREE.Group();
+      const ringDeck = new THREE.Mesh(new THREE.RingGeometry(3.35, 4.55, 56), MAT.steelDark);
+      ringDeck.rotation.x = -Math.PI / 2;
+      ringDeck.position.y = 7.95;
+      walkway.add(ringDeck);
+      railing(walkway, 0, 0, 4.5, 8.02, 24, MAT.steelDark);
+      addPart(comp, walkway, [0, 2.0, 0]);
+
+      comp.refs.mouth = new THREE.Vector3(0, 8.6, 0);
+      return g;
+    }
+
+    /* ---------- 05 oxygen lance ---------- */
+    function buildLance(comp) {
+      const g = comp.group;
+
+      const rails = new THREE.Group();
+      rails.add(box(0.18, 7.4, 0.18, MAT.steelDark, -0.62, -1.2, 0));
+      rails.add(box(0.18, 7.4, 0.18, MAT.steelDark, 0.62, -1.2, 0));
+      rails.add(box(0.18, 7.4, 0.18, MAT.steelDark, -0.62, -1.2, 0.42));
+      rails.add(box(0.18, 7.4, 0.18, MAT.steelDark, 0.62, -1.2, 0.42));
+      for (let i = 0; i < 7; i++) {
+        const y = 0.15 + i * 0.92;
+        rails.add(beamBetween([-0.78, y, 0], [0.78, y, 0], 0.06, 0.06, MAT.steelDark));
+        rails.add(beamBetween([-0.78, y, 0.42], [0.78, y, 0.42], 0.06, 0.06, MAT.steelDark));
+      }
+      for (let i = 0; i < 6; i++) {
+        rails.add(slab(0.26, 0.05, 0.18, MAT.yellow, -0.76, -0.85 + i * 1.05, 0.22));
+      }
+      addPart(comp, rails, [-1.2, 0, 0]);
+
+      const lance = new THREE.Group();
+      lance.add(cyl(0.24, 0.24, 7.3, MAT.steelLight, 0, -0.85, 0, 20));
+      [0.2, 1.5, 2.8, 4.1, 5.4].forEach(y => {
+        lance.add(torus(0.27, 0.045, MAT.steelDark, 0, y, 0, Math.PI / 2, 0, 0, 20, 6));
+      });
+      const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.62, 14), MAT.copper);
+      nozzle.rotation.x = Math.PI;
+      nozzle.position.y = -1.06;
+      lance.add(nozzle);
+      const nozzleCore = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 12), MAT.hotBright);
+      nozzleCore.position.y = -1.36;
+      lance.add(nozzleCore);
+      addPart(comp, lance, [0, 1.5, 0]);
+
+      const carriage = new THREE.Group();
+      carriage.add(box(2.0, 0.72, 1.15, MAT.steelDark, 0, 2.1, 0.1));
+      [-0.72, 0.72].forEach(x => {
+        [-0.38, 0.38].forEach(z => {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.15, 14), MAT.steelLight);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(x, 2.46, z);
+          carriage.add(wheel);
+        });
+      });
+      carriage.add(box(0.65, 0.45, 0.5, MAT.cyan, 0.72, 2.18, 0.35));
+      addPart(comp, carriage, [1.5, 0, 0]);
+
+      const top = new THREE.Group();
+      top.add(box(2.6, 0.22, 1.8, MAT.steelDark, 0, 6.25, 0.15));
+      top.add(box(1.9, 0.9, 1.25, MAT.steelDark, 0, 6.47, 0.2));
+      const winch = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.3, 18), MAT.copper);
+      winch.rotation.z = Math.PI / 2;
+      winch.position.set(0, 6.95, 0.15);
+      top.add(winch);
+      top.add(box(0.18, 1.7, 0.18, MAT.steelDark, -1.1, 6.4, -0.6));
+      top.add(box(0.18, 1.7, 0.18, MAT.steelDark, 1.1, 6.4, -0.6));
+      addPart(comp, top, [0, 2.4, 0]);
+
+      const hose = curveTube([[1.0, 6.55, 0.2], [1.75, 5.7, 0.75], [1.55, 4.3, 0.95], [0.95, 3.2, 0.8], [0.38, 2.5, 0.3]], 0.13, MAT.black, 40, 7);
+      addPart(comp, hose, [1.5, 0, 1.2]);
+
+      comp.refs.nozzle = new THREE.Vector3(0, -1.4, 0);
+      return g;
+    }
+
+    /* ---------- 06 ladle turret ---------- */
+    function buildLadle(comp) {
+      const g = comp.group;
+
+      const base = new THREE.Group();
+      base.add(cyl(3.1, 3.4, 0.9, MAT.concrete, 0, 0, 0, 44));
+      base.add(cyl(2.65, 2.8, 0.28, MAT.steelDark, 0, 0.9, 0, 44));
+      base.add(torus(2.72, 0.09, MAT.cyan, 0, 1.16, 0, Math.PI / 2, 0, 0, 48, 6));
+      boltRing(base, 2.95, 0.5, 24, MAT.steelDark, 0.07);
+      base.add(cyl(1.25, 1.45, 2.0, MAT.steelDark, 0, 1.15, 0, 32));
+      base.add(torus(1.4, 0.12, MAT.steelLight, 0, 3.08, 0, Math.PI / 2, 0, 0, 32, 7));
+      addPart(comp, base, [0, -1.25, 0]);
+
+      const arm = new THREE.Group();
+      arm.rotation.y = -1.0;
+      arm.add(box(7.8, 0.76, 1.85, MAT.steelDark, 0, 3.08, 0));
+      arm.add(box(7.0, 0.32, 1.2, MAT.steel, 0, 3.84, 0));
+      arm.add(torus(1.05, 0.14, MAT.steelLight, 0, 3.4, 0, Math.PI / 2, 0, 0, 30, 7));
+      arm.add(pipeBetween([-2.9, 3.95, 0], [2.9, 3.95, 0], 0.13, MAT.steelLight, 10));
+      const hyd = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.5, 14), MAT.copper);
+      hyd.rotation.z = 0.62;
+      hyd.position.set(-1.5, 2.45, 0.9);
+      arm.add(hyd);
+      addPart(comp, arm, [0, 1.35, 0]);
+      comp.refs.arm = arm;
+
+      [[3.05, 'A'], [-3.05, 'B']].forEach(([x, tag], idx) => {
+        const bucket = new THREE.Group();
+        bucket.position.set(x, 3.5, 0);
+        const shell = lathe([[0.95, 0], [1.05, 0.25], [1.42, 1.0], [1.72, 2.15], [1.78, 2.45], [1.7, 2.52]], MAT.steelDark, 40);
+        bucket.add(shell);
+        bucket.add(torus(1.74, 0.09, MAT.steelLight, 0, 5.98, 0, Math.PI / 2, 0, 0, 36, 6));
+        bucket.add(torus(1.22, 0.07, MAT.steelDark, 0, 4.2, 0, Math.PI / 2, 0, 0, 32, 6));
+        const inner = cyl(1.52, 1.35, 0.08, new THREE.MeshStandardMaterial({ color: 0x2c0d05, emissive: 0xff5a1a, emissiveIntensity: 1.1, metalness: 0.25, roughness: 0.5 }), 0, 5.55, 0, 32);
+        bucket.add(inner);
+        [-1, 1].forEach(side => {
+          bucket.add(pipeBetween([side * 1.7, 5.35, 0], [side * 2.25, 5.75, 0], 0.1, MAT.steelLight, 8));
+          bucket.add(torus(0.22, 0.05, MAT.steelLight, side * 2.25, 5.75, 0, 0, Math.PI / 2, 0, 16, 6));
+        });
+        bucket.add(beamBetween([-1.5, 5.9, 0], [0, 6.8, 0], 0.09, 0.09, MAT.steelDark));
+        bucket.add(beamBetween([1.5, 5.9, 0], [0, 6.8, 0], 0.09, 0.09, MAT.steelDark));
+        const halo = glowSprite(0xff6a2a, 1.4, 0.35);
+        halo.position.set(0, 5.55, 0);
+        bucket.add(halo);
+        if (tag === 'A') comp.refs.bucketA = bucket;
+        else comp.refs.bucketB = bucket;
+        addPart(comp, bucket, [idx === 0 ? 2.0 : -2.0, 1.7, idx === 0 ? 1.8 : -1.8]);
+      });
+
+      const platform = new THREE.Group();
+      const ringDeck = new THREE.Mesh(new THREE.RingGeometry(3.15, 4.35, 48), MAT.steelDark);
+      ringDeck.rotation.x = -Math.PI / 2;
+      ringDeck.position.y = 1.2;
+      platform.add(ringDeck);
+      railing(platform, 0, 0, 4.3, 1.25, 20, MAT.steelDark);
+      for (let i = 0; i < 9; i++) {
+        const a = 0.35 + i * 0.34;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.4), MAT.steelDark);
+        step.position.set(Math.cos(a) * 4.4, 0.15 + i * 0.12, Math.sin(a) * 4.4);
+        step.rotation.y = -a;
+        platform.add(step);
+      }
+      addPart(comp, platform, [0, -0.9, -1.4]);
+
+      return g;
+    }
+
+    /* ---------- 07 continuous caster ---------- */
+    function buildCaster(comp) {
+      const g = comp.group;
+
+      const base = new THREE.Group();
+      base.add(box(13.2, 0.55, 4.5, MAT.concrete, 4.5, 0, 0));
+      base.add(box(11.8, 0.18, 3.4, MAT.steelDark, 4.6, 0.55, 0));
+      for (let i = 0; i < 15; i++) {
+        base.add(slab(0.22, 0.025, 0.7, MAT.yellow, 0.4 + i * 0.82, 0.74, 1.6));
+      }
+      addPart(comp, base, [0, -1.3, 0]);
+
+      const mold = new THREE.Group();
+      mold.add(box(2.0, 2.6, 2.6, MAT.copper, 0, 2.15, 0));
+      mold.add(box(1.7, 2.35, 2.25, MAT.dark, 0, 2.25, 0));
+      mold.add(slab(0.62, 2.2, 0.12, MAT.cyanSoft, 0, 3.28, 1.15));
+      mold.add(box(0.55, 0.18, 0.28, MAT.cyan, 0.45, 4.65, 0.9));
+      mold.add(cyl(0.34, 0.44, 1.7, MAT.steelDark, 0, 4.75, 0, 18));
+      addPart(comp, mold, [0, 1.8, 0]);
+
+      const tundish = new THREE.Group();
+      tundish.add(box(2.5, 0.95, 2.7, MAT.steelDark, 0, 4.55, 0));
+      tundish.add(box(2.2, 0.18, 2.4, MAT.steel, 0, 5.5, 0));
+      tundish.add(cyl(0.12, 0.18, 0.75, MAT.copper, 0, 4.0, 0, 10));
+      tundish.add(torus(0.22, 0.04, MAT.cyan, 0, 4.05, 0, Math.PI / 2, 0, 0, 16, 5));
+      addPart(comp, tundish, [0, 3.1, 0]);
+
+      const rollers = new THREE.Group();
+      for (let i = 0; i < 16; i++) {
+        const x = 1.35 + i * 0.68;
+        [-1.05, 1.05].forEach(z => {
+          const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 2.35, 16), MAT.steelLight);
+          roller.rotation.x = Math.PI / 2;
+          roller.position.set(x, 2.55, z);
+          rollers.add(roller);
+          const support = box(0.13, 1.7, 0.22, MAT.steelDark, x, 0.75, z * 1.28);
+          rollers.add(support);
+        });
+        if (i % 3 === 0) {
+          rollers.add(beamBetween([x, 1.25, -1.6], [x, 3.85, -1.6], 0.1, 0.1, MAT.steelDark));
+          rollers.add(beamBetween([x, 1.25, 1.6], [x, 3.85, 1.6], 0.1, 0.1, MAT.steelDark));
+        }
+      }
+      for (let i = 0; i < 10; i++) {
+        const x = 1.5 + i * 1.1;
+        const spray = cone(0.12, 0.55, MAT.cyanSoft, x, 2.9, 1.35, 8);
+        spray.rotation.z = Math.PI;
+        rollers.add(spray);
+        const spray2 = cone(0.12, 0.55, MAT.cyanSoft, x, 2.9, -1.35, 8);
+        spray2.rotation.z = Math.PI;
+        rollers.add(spray2);
+      }
+      addPart(comp, rollers, [0, 0, 0]);
+
+      const castSlab = slab(10.4, 0.2, 1.35, new THREE.MeshStandardMaterial({
+        color: 0x3a1106, emissive: 0xff5a1a, emissiveIntensity: 0.5, metalness: 0.5, roughness: 0.45
+      }), 6.1, 2.82, 0);
+      castSlab.scale.x = 0.1;
+      addPart(comp, castSlab, [0, 0.7, 0]);
+      comp.refs.slab = castSlab;
+      comp.refs.slabMat = castSlab.material;
+
+      const cutting = new THREE.Group();
+      cutting.add(box(0.5, 1.9, 3.6, MAT.steelDark, 10.2, 0.8, 0));
+      cutting.add(box(0.5, 1.9, 3.6, MAT.steelDark, 11.4, 0.8, 0));
+      cutting.add(box(1.7, 0.32, 3.6, MAT.steelDark, 10.8, 4.0, 0));
+      const torch = cone(0.11, 0.45, MAT.hotBright, 10.8, 3.35, 0, 10);
+      torch.rotation.x = Math.PI;
+      cutting.add(torch);
+      cutting.add(slab(0.05, 0.4, 1.4, MAT.hotBright, 10.8, 3.15, 0));
+      addPart(comp, cutting, [2.4, 0, 0]);
+
+      const pulpit = new THREE.Group();
+      pulpit.add(box(2.1, 1.7, 2.2, MAT.dark, 2.5, 0.55, 2.9));
+      pulpit.add(slab(1.4, 0.7, 0.06, MAT.cyanSoft, 2.5, 1.75, 4.02));
+      pulpit.add(box(2.3, 0.18, 2.4, MAT.steelDark, 2.5, 2.25, 2.9));
+      addPart(comp, pulpit, [-1.6, 0, 1.6]);
+
+      comp.refs.mold = new THREE.Vector3(-0.2, 5.2, 0);
+      return g;
+    }
+
+    /* ---------- 08 gas cleaning ---------- */
+    function buildGas(comp) {
+      const g = comp.group;
+
+      const scrubbers = new THREE.Group();
+      [[-1.85, 0, -0.6], [1.45, 0, 0.65]].forEach(([x, y, z], idx) => {
+        const tower = new THREE.Group();
+        tower.position.set(x, y, z);
+        tower.add(box(2.8, 0.28, 2.8, MAT.concrete, 0, 0, 0));
+        tower.add(cyl(0.38, 1.22, 1.45, MAT.steelDark, 0, 0.28, 0, 30));
+        tower.add(cyl(1.24, 1.28, 5.5, MAT.steel, 0, 1.73, 0, 36));
+        tower.add(cyl(0.78, 0.88, 1.0, MAT.steelDark, 0, 7.23, 0, 28));
+        tower.add(cyl(1.18, 0.82, 0.95, MAT.steelLight, 0, 8.23, 0, 32));
+        tower.add(cyl(0.72, 1.12, 0.42, MAT.steelDark, 0, 9.18, 0, 28));
+        [2.25, 3.95, 5.65, 6.95].forEach(by => {
+          tower.add(torus(1.29, 0.075, MAT.steelDark, 0, by, 0, Math.PI / 2, 0, 0, 36, 6));
+        });
+        tower.add(torus(0.88, 0.06, MAT.cyan, 0, 7.72, 0, Math.PI / 2, 0, 0, 28, 5));
+        const deck = new THREE.Mesh(new THREE.RingGeometry(1.32, 2.05, 40), MAT.steelDark);
+        deck.rotation.x = -Math.PI / 2;
+        deck.position.y = 6.62;
+        tower.add(deck);
+        railing(tower, 0, 0, 2.0, 6.7, 14, MAT.steelDark);
+        ladder(tower, -1.45, 0.2, 0.4, 8.9);
+        tower.add(pipeBetween([1.2, 2.15, 0], [2.25, 2.15, 0.2], 0.18, MAT.copper));
+        addPart(comp, tower, [idx === 0 ? -1.7 : 1.7, idx * 0.5, idx === 0 ? -1.0 : 1.2]);
+      });
+      addPart(comp, scrubbers, [0, 0, 0]);
+
+      const duct = new THREE.Group();
+      duct.add(curveTube([[8.4, 7.5, 1.0], [6.5, 8.35, 0.6], [4.2, 8.15, 0.2], [2.4, 7.6, 0.5], [1.45, 7.45, 0.65]], 0.52, MAT.steelDark, 64, 12));
+      duct.add(curveTube([[1.1, 6.9, 0.5], [0.3, 6.5, 0.2], [-1.6, 6.6, -0.4]], 0.32, MAT.steelDark, 40, 8));
+      duct.add(torus(0.58, 0.1, MAT.steelLight, 6.5, 8.35, 0.6, 0, Math.PI / 2, 0, 28, 6));
+      addPart(comp, duct, [0, 1.4, 1.8]);
+
+      const cyclone = new THREE.Group();
+      cyclone.add(cyl(1.95, 1.95, 3.4, MAT.steel, 0, 2.2, 0, 40));
+      cyclone.add(cyl(0.34, 1.95, 1.6, MAT.steelDark, 0, 0.65, 0, 40));
+      cyclone.add(cyl(1.1, 1.56, 0.9, MAT.steelLight, 0, 5.6, 0, 32));
+      cyclone.add(cyl(0.5, 0.5, 1.7, MAT.steelDark, 0, 6.4, 0, 20));
+      cyclone.add(torus(2.0, 0.09, MAT.steelLight, 0, 4.4, 0, Math.PI / 2, 0, 0, 44, 6));
+      cyclone.add(box(2.8, 0.3, 2.8, MAT.concrete, 0, 0.05, 0));
+      addPart(comp, cyclone, [2.3, 2.2, -1.7]);
+
+      const chimney = new THREE.Group();
+      chimney.add(cyl(0.95, 1.3, 11.2, MAT.steelDark, 0, 0.4, 0, 30));
+      [2.2, 4.4, 6.6, 8.8, 10.6].forEach(y => chimney.add(torus(1.05, 0.07, MAT.steel, 0, y, 0, Math.PI / 2, 0, 0, 30, 6)));
+      chimney.add(cyl(1.42, 1.34, 0.5, MAT.steelLight, 0, 11.6, 0, 30));
+      const beacon = glowSprite(0xff4a2a, 1.0, 0.8);
+      beacon.position.set(0, 12.3, 0);
+      chimney.add(beacon);
+      ladder(chimney, 1.4, 0, 0.4, 10.8);
+      addPart(comp, chimney, [-3.0, 1.9, -2.0]);
+
+      const fan = new THREE.Group();
+      fan.add(cyl(1.25, 1.25, 1.0, MAT.steelDark, 0, 2.2, 0, 32).rotateX(Math.PI / 2));
+      fan.add(torus(1.28, 0.12, MAT.steelLight, 0, 2.2, 0.5, 0, 0, 0, 32, 6));
+      const fanMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.3, 18), MAT.copper);
+      fanMotor.rotation.x = Math.PI / 2;
+      fanMotor.position.set(0, 2.2, -1.25);
+      fan.add(fanMotor);
+      fan.add(box(2.6, 0.4, 2.2, MAT.concrete, 0, 0.2, 0));
+      addPart(comp, fan, [1.2, 0, 2.2]);
+
+      const tank = new THREE.Group();
+      const tankBody = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 3.4, 24), MAT.steelDark);
+      tankBody.rotation.z = Math.PI / 2;
+      tankBody.position.set(0, 1.5, 0);
+      tank.add(tankBody);
+      [-1.4, 1.4].forEach(x => {
+        tank.add(box(1.0, 0.25, 1.6, MAT.concrete, x, 0.05, 0));
+        tank.add(box(0.7, 0.9, 0.16, MAT.steelDark, x, 0.3, 0.6));
+      });
+      tank.add(torus(1.07, 0.07, MAT.steelLight, 0, 1.5, 1.42, 0, 0, 0, 24, 6));
+      addPart(comp, tank, [-1.4, 0, -2.1]);
+
+      comp.refs.ductEnd = new THREE.Vector3(1.45, 7.45, 0.65);
+      return g;
+    }
+
+    /* ---------- 09 raw material silos ---------- */
+    function buildSilos(comp) {
+      const g = comp.group;
+      const positions = [];
+      [0, 2.7, 5.4].forEach(x => [0, 2.7].forEach(z => positions.push([x, z])));
+
+      positions.forEach(([x, z], idx) => {
+        const silo = new THREE.Group();
+        silo.position.set(x, 0, z);
+        for (let i = 0; i < 4; i++) {
+          const a = Math.PI / 4 + i * Math.PI / 2;
+          const px = Math.cos(a) * 0.92;
+          const pz = Math.sin(a) * 0.92;
+          silo.add(beamBetween([px, 0, pz], [px * 0.82, 2.2, pz * 0.82], 0.18, 0.18, MAT.steelDark));
+          silo.add(box(0.42, 0.16, 0.42, MAT.concrete, px, 0.02, pz));
+        }
+        silo.add(cyl(1.18, 1.18, 5.2, MAT.steel, 0, 3.5, 0, 34));
+        silo.add(cyl(0.34, 1.18, 1.25, MAT.steelDark, 0, 2.25, 0, 34));
+        silo.add(cyl(1.18, 1.18, 0.25, MAT.steelDark, 0, 8.7, 0, 34));
+        const dome = sphere(1.18, MAT.steel, 0, 8.92, 0, 30, 14);
+        dome.scale.y = 0.38;
+        silo.add(dome);
+        [3.75, 5.15, 6.55, 7.95].forEach(y => silo.add(torus(1.2, 0.07, MAT.steelDark, 0, y, 0, Math.PI / 2, 0, 0, 34, 5)));
+        silo.add(cyl(0.18, 0.24, 0.75, MAT.steelDark, 0, 9.2, 0, 12));
+        silo.add(cyl(0.06, 0.2, 0.38, MAT.cyan, 0, 9.92, 0, 10));
+        silo.add(pipeBetween([0.35, 2.15, 0.55], [1.1, 2.15, 0.9], 0.12, MAT.copper, 8));
+        ladder(silo, -1.25, 0.15, 0.4, 8.5);
+        const light = glowSprite(0x2fd4ff, 0.55, 0.45);
+        light.position.set(0, 9.75, 0);
+        silo.add(light);
+        addPart(comp, silo, [(x - 2.7) * 0.55, (idx % 2) * 0.7 + 0.4, (z - 1.35) * 0.75]);
+      });
+
+      const gallery = new THREE.Group();
+      gallery.add(barBetween([-0.7, 9.35, 0], [6.1, 9.35, 2.7], 1.25, 1.0, MAT.steelDark));
+      gallery.add(barBetween([-0.7, 9.9, 0], [6.1, 9.9, 2.7], 0.18, 0.18, MAT.steelDark));
+      for (let i = 0; i <= 5; i++) {
+        const t = i / 5;
+        const p = new THREE.Vector3(-0.7, 9.35, 0).lerp(new THREE.Vector3(6.1, 9.35, 2.7), t);
+        gallery.add(box(0.14, 1.8, 0.14, MAT.steelDark, p.x, 9.35, p.z));
+      }
+      addPart(comp, gallery, [0, 1.8, 0]);
+
+      const catwalk = new THREE.Group();
+      catwalk.add(barBetween([-1.5, 2.35, -0.9], [6.9, 2.35, -0.9], 0.9, 0.1, MAT.steelDark));
+      for (let i = 0; i <= 10; i++) {
+        const x = -1.5 + i * 0.84;
+        catwalk.add(beamBetween([x, 2.4, -1.3], [x, 3.15, -1.3], 0.035, 0.035, MAT.steelDark));
+      }
+      addPart(comp, catwalk, [0, -1.1, -1.5]);
+
+      const dust = new THREE.Group();
+      dust.add(box(2.0, 1.4, 1.7, MAT.steelDark, 4.0, 9.9, 3.0));
+      dust.add(cyl(0.35, 0.35, 1.6, MAT.copper, 3.35, 10.8, 3.0, 14));
+      addPart(comp, dust, [1.4, 1.6, 1.2]);
+
+      return g;
+    }
+
+    /* ---------- 10 master control center ---------- */
+    function buildControl(comp) {
+      const g = comp.group;
+
+      const building = new THREE.Group();
+      building.add(box(8.6, 3.6, 5.2, MAT.dark, 0, 0.22, 0));
+      building.add(box(8.9, 0.24, 5.5, MAT.steelDark, 0, 3.82, 0));
+      building.add(slab(7.6, 1.55, 0.08, MAT.glass, 0, 2.25, 2.62));
+      for (let i = 0; i <= 7; i++) {
+        building.add(box(0.075, 1.6, 0.12, MAT.steelDark, -3.7 + i * 1.06, 1.48, 2.67));
+      }
+      building.add(box(2.0, 1.75, 0.12, MAT.glass, 0, 0.22, 2.62));
+      building.add(slab(8.2, 0.12, 0.4, MAT.cyan, 0, 1.46, 2.66));
+      for (let i = 0; i < 7; i++) {
+        building.add(box(0.28, 0.18, 0.6, MAT.steelDark, -3.6 + i * 1.2, 4.05, 2.2));
+      }
+      addPart(comp, building, [0, 0, 0]);
+
+      const screenCanvas = document.createElement('canvas');
+      screenCanvas.width = 512;
+      screenCanvas.height = 256;
+      const ctx = screenCanvas.getContext('2d');
+      ctx.fillStyle = '#03111b';
+      ctx.fillRect(0, 0, 512, 256);
+      ctx.strokeStyle = 'rgba(55,216,255,0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < 512; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+      }
+      for (let y = 0; y < 256; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+      }
+      ctx.fillStyle = '#64e4ff';
+      ctx.font = 'bold 30px monospace';
+      ctx.fillText('NEXUS STEELWORKS', 28, 58);
+      ctx.fillStyle = 'rgba(145,235,255,0.8)';
+      ctx.font = '15px monospace';
+      ctx.fillText('DIGITAL TWIN  //  LIVE TELEMETRY', 30, 88);
+      ctx.fillStyle = '#62f5bb';
+      ctx.font = 'bold 42px monospace';
+      ctx.fillText('98.7%', 340, 150);
+      ctx.fillStyle = 'rgba(120,180,210,0.8)';
+      ctx.font = '13px monospace';
+      ctx.fillText('SYSTEM AVAILABILITY', 28, 132);
+      ctx.fillText('FURNACE  1490 C', 28, 174);
+      ctx.fillText('O2  99.6 %', 28, 198);
+      ctx.fillText('CAST SPEED  1.6 m/min', 28, 222);
+      ctx.fillStyle = '#37d8ff';
+      ctx.fillRect(340, 170, 120, 4);
+      ctx.fillStyle = 'rgba(55,216,255,0.3)';
+      ctx.fillRect(340, 170, 70, 4);
+      const screenTex = new THREE.CanvasTexture(screenCanvas);
+      screenTex.colorSpace = THREE.SRGBColorSpace;
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.2), new THREE.MeshBasicMaterial({ map: screenTex, transparent: true, opacity: 0.95 }));
+      screen.position.set(0, 2.4, 2.69);
+      building.add(screen);
+
+      const tower = new THREE.Group();
+      const towerX = -3.1;
+      const towerZ = -1.4;
+      [-0.55, 0.55].forEach(sx => {
+        [-0.55, 0.55].forEach(sz => {
+          tower.add(beamBetween([towerX + sx * 1.7, 0, towerZ + sz * 1.7], [towerX + sx * 0.35, 9.2, towerZ + sz * 0.35], 0.12, 0.12, MAT.steelDark));
+        });
+      });
+      for (let i = 0; i < 7; i++) {
+        const y = 0.8 + i * 1.25;
+        const s = 1.7 - i * 0.19;
+        tower.add(beamBetween([towerX - s, y, towerZ - s], [towerX + s, y + 1.2, towerZ + s], 0.055, 0.055, MAT.steelDark));
+        tower.add(beamBetween([towerX + s, y, towerZ - s], [towerX - s, y + 1.2, towerZ + s], 0.055, 0.055, MAT.steelDark));
+      }
+      const beacon = glowSprite(0xff4b30, 1.3, 0.9);
+      beacon.position.set(towerX, 9.45, towerZ);
+      tower.add(beacon);
+      comp.refs.beacon = beacon;
+      addPart(comp, tower, [-1.6, 1.2, -1.4]);
+
+      const dish = new THREE.Group();
+      dish.position.set(2.7, 4.65, -1.3);
+      const dishPlate = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.05, 0.18, 30), MAT.steelLight);
+      dishPlate.rotation.x = Math.PI / 2;
+      dishPlate.rotation.z = 0.18;
+      dish.add(dishPlate);
+      dish.add(pipeBetween([0, 0, 0], [0, 0.15, 1.45], 0.06, MAT.steelDark, 8));
+      dish.add(sphere(0.13, MAT.cyan, 0, 0.15, 1.48, 10, 8));
+      dish.add(cyl(0.18, 0.26, 1.25, MAT.steelDark, 0, -1.2, 0, 12));
+      dish.add(box(0.9, 0.16, 0.9, MAT.steelDark, 0, -1.25, 0));
+      addPart(comp, dish, [2.0, 1.2, -1.0]);
+
+      const holo = new THREE.Group();
+      holo.position.set(3.3, 1.4, 2.1);
+      holo.add(cyl(0.55, 0.7, 0.18, MAT.steelDark, 0, 0, 0, 20));
+      holo.add(cyl(0.42, 0.5, 0.7, MAT.steelDark, 0, 0.18, 0, 16));
+      const holoRing = torus(0.55, 0.025, MAT.cyan, 0, 1.25, 0, Math.PI / 2, 0, 0, 28, 5);
+      holo.add(holoRing);
+      const holoGlow = glowSprite(0x37d8ff, 1.9, 0.35);
+      holoGlow.position.set(0, 1.3, 0);
+      holo.add(holoGlow);
+      comp.refs.holoRing = holoRing;
+      addPart(comp, holo, [2.0, 0.6, 1.6]);
+
+      return g;
+    }
+
+    /* ============================================================
+       BUILD ALL COMPONENTS
+       ============================================================ */
+    const BUILDERS = {
+      furnace: buildFurnace,
+      stoves: buildStoves,
+      conveyor: buildConveyor,
+      converter: buildConverter,
+      lance: buildLance,
+      ladle: buildLadle,
+      caster: buildCaster,
+      gas: buildGas,
+      silos: buildSilos,
+      control: buildControl
+    };
+
+    COMPONENT_DEFS.forEach(def => {
+      const comp = registerComponent(def);
+      BUILDERS[def.id](comp);
+    });
+
+    /* ============================================================
+       FINALIZE COMPONENTS / OUTLINES / HOTSPOTS
+       ============================================================ */
+    function finalizeComponent(comp) {
+      comp.group.traverse(obj => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          obj.userData.componentId = comp.id;
+          PICKABLES.push(obj);
+          comp.meshes.push(obj);
+        }
+      });
+
+      comp.group.traverse(obj => {
+        if (!obj.isMesh || !obj.geometry || obj.userData.isOutline) return;
+        const posAttr = obj.geometry.attributes && obj.geometry.attributes.position;
+        if (!posAttr) return;
+        const outline = new THREE.Mesh(obj.geometry, comp.outlineMat);
+        outline.scale.setScalar(1.034);
+        outline.userData.isOutline = true;
+        outline.renderOrder = 4;
+        outline.visible = false;
+        obj.add(outline);
+        comp.outlines.push(outline);
+        if (posAttr.count < 3200) {
+          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(obj.geometry, 26), comp.edgeMat);
+          edges.userData.isOutline = true;
+          edges.renderOrder = 5;
+          edges.visible = false;
+          obj.add(edges);
+          comp.outlines.push(edges);
+        }
+      });
+
+      const hsMat = new THREE.MeshBasicMaterial({
+        color: 0x37d8ff, transparent: true, opacity: 0.82,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const hs = new THREE.Group();
+      const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.016, 6, 48), hsMat);
+      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.012, 6, 40), hsMat);
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), hsMat);
+      const tickA = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.012, 0.012), hsMat);
+      const tickB = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.86), hsMat);
+      hs.add(ring1, ring2, dot, tickA, tickB);
+      hs.userData = { ring1, ring2, dot, mat: hsMat };
+      hs.visible = false;
+      scene.add(hs);
+      comp.hotspot = hs;
+    }
+
+    COMPONENTS.forEach(finalizeComponent);
+
+    // small nameplate under each component
+    COMPONENTS.forEach(comp => {
+      const world = comp.group.position;
+      const pad = new THREE.Mesh(
+        new THREE.RingGeometry(2.1, 2.16, 48),
+        new THREE.MeshBasicMaterial({ color: 0x2acfff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(world.x, 0.075, world.z);
+      decorRoot.add(pad);
+    });
+
+    /* ============================================================
+       PLANT DECORATION
+       ============================================================ */
+    function buildDecor() {
+      // elevated pipe rack behind the plant
+      const rack = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        rack.add(pipeBetween([-17.5, 2.3 + i * 0.42, -12.6], [16.5, 2.55 + i * 0.42, -12.6], 0.22, i === 1 ? MAT.copper : MAT.steelDark, 12));
+      }
+      for (let x = -16; x <= 16; x += 4) {
+        rack.add(box(0.22, 3.0, 0.22, MAT.steelDark, x, 0.05, -13.2));
+        rack.add(box(0.9, 0.18, 0.9, MAT.steelDark, x, 3.0, -13.2));
+      }
+      rack.add(pipeBetween([-17.5, 2.72, -12.6], [-17.5, 5.4, -12.6], 0.34, MAT.steelDark));
+      rack.add(pipeBetween([-17.5, 5.4, -12.6], [-17.5, 9.0, -10.6], 0.34, MAT.steelDark));
+      decorRoot.add(rack);
+
+      // service walkway at the rear
+      const walk = new THREE.Group();
+      walk.add(box(31, 0.18, 1.7, MAT.steelDark, -0.5, 0.25, -11.0));
+      for (let x = -15; x <= 15; x += 3) {
+        walk.add(box(1.4, 0.6, 0.32, MAT.concrete, x, 0.02, -11.7));
+        walk.add(box(0.24, 0.85, 0.24, MAT.steelDark, x, 0.38, -11.7));
+      }
+      walk.add(box(31, 0.06, 0.08, MAT.cyan, -0.5, 0.39, -10.18));
+      decorRoot.add(walk);
+
+      // rail track to the caster
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x6b7682, metalness: 0.95, roughness: 0.32 });
+      [-0.62, 0.62].forEach(off => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 17), railMat);
+        rail.position.set(7.1 + off, 0.1, 4.2);
+        decorRoot.add(rail);
+      });
+      for (let z = -4; z <= 12; z += 1.1) {
+        const sleeper = box(1.8, 0.1, 0.3, MAT.dark, 7.1, 0.03, z);
+        decorRoot.add(sleeper);
+      }
+
+      // ground cable conduit
+      const cableMat = MAT.dark;
+      decorRoot.add(pipeBetween([-9.5, 0.14, 6.5], [6.0, 0.14, 6.5], 0.1, cableMat, 8));
+      decorRoot.add(pipeBetween([6.0, 0.14, 6.5], [6.0, 0.14, 11.5], 0.1, cableMat, 8));
+      decorRoot.add(pipeBetween([6.0, 0.14, 11.5], [15.0, 0.14, 11.5], 0.1, cableMat, 8));
+
+      // small utility cabinets
+      const cabinetPositions = [[-8.2, 0, 7.6], [-7.6, 0, 8.2], [6.2, 0, 10.8], [2.0, 0, 8.4], [15.4, 0, 5.2]];
+      cabinetPositions.forEach(([x, y, z], i) => {
+        const cab = box(0.85, 1.25, 0.6, MAT.steelDark, x, y, z);
+        decorRoot.add(cab);
+        decorRoot.add(slab(0.5, 0.18, 0.02, MAT.cyanSoft, x, 0.95, z + 0.31));
+        decorRoot.add(box(1.0, 0.08, 0.75, MAT.concrete, x, 0.01, z));
+        if (i % 2 === 0) decorRoot.add(torus(0.06, 0.018, MAT.cyan, x + 0.25, 0.55, z + 0.32, 0, 0, 0, 10, 4));
+      });
+
+      // emergency water tank
+      const wt = new THREE.Group();
+      wt.add(cyl(1.45, 1.45, 2.6, MAT.steelDark, 16.6, 0.3, 11.6, 28));
+      wt.add(cyl(0.12, 1.5, 0.65, MAT.steelLight, 16.6, 2.9, 11.6, 28));
+      wt.add(torus(1.48, 0.08, MAT.steel, 16.6, 1.5, 11.6, Math.PI / 2, 0, 0, 32, 6));
+      wt.add(pipeBetween([15.2, 0.6, 11.6], [13.0, 0.6, 10.8], 0.16, MAT.copper));
+      decorRoot.add(wt);
+
+      // distant stacks
+      [[19.2, 0, -12.2, 12.5], [-18.6, 0, -8.6, 9.8]].forEach(([x, y, z, h]) => {
+        decorRoot.add(cyl(0.42, 0.72, h, MAT.steelDark, x, y, z, 18));
+        decorRoot.add(torus(0.53, 0.06, MAT.steel, x, y + h * 0.55, z, Math.PI / 2, 0, 0, 20, 5));
+        const halo = glowSprite(0xff5a22, 1.0, 0.22);
+        halo.position.set(x, y + h + 0.25, z);
+        decorRoot.add(halo);
+      });
+
+      // safety fence segments at the front-right
+      const fenceMat = MAT.steelDark;
+      for (let i = 0; i < 12; i++) {
+        const x = 1.0 + i * 1.15;
+        decorRoot.add(box(0.06, 1.0, 0.06, fenceMat, x, 0.05, 13.2));
+        decorRoot.add(box(0.05, 0.05, 0.05, fenceMat, x, 1.02, 13.2));
+      }
+      decorRoot.add(box(13.0, 0.05, 0.05, fenceMat, 6.9, 1.02, 13.2));
+      decorRoot.add(box(13.0, 0.05, 0.05, fenceMat, 6.9, 0.58, 13.2));
+
+      decorRoot.traverse(o => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+    }
+    buildDecor();
+
+    /* ============================================================
+       HUD: ASSET LIST / DETAILS / LABELS
+       ============================================================ */
+    const assetListEl = $('#asset-list');
+    const labelMap = new Map();
+
+    function buildAssetList() {
+      COMPONENT_DEFS.forEach((def, idx) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'asset-item';
+        item.dataset.id = def.id;
+        item.innerHTML =
+          '<span class="asset-icon"></span>' +
+          '<span class="asset-copy">' +
+            '<span class="asset-name">' + def.name + ' <em>' + def.code + '</em></span>' +
+            '<span class="asset-sub">' + def.en + ' · ' + def.categoryEn + '</span>' +
+          '</span>' +
+          '<span class="asset-state" data-state="' + def.id + '" title="拆解 / 组装">+</span>';
+        assetListEl.appendChild(item);
+        void idx;
+      });
+      $('#asset-count').textContent = String(COMPONENT_DEFS.length).padStart(2, '0');
+    }
+
+    function buildLabels() {
+      const tagRoot = $('#leader-tags');
+      const pathRoot = $('#leader-paths');
+      COMPONENTS.forEach(comp => {
+        const tag = document.createElement('div');
+        tag.className = 'part-tag';
+        tag.innerHTML = '<span class="tag-dot"></span>' + comp.name + '<small>' + comp.code + ' · ' + comp.categoryEn + '</small>';
+        tagRoot.appendChild(tag);
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pathRoot.appendChild(path);
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('r', '2.2');
+        pathRoot.appendChild(dot);
+        labelMap.set(comp.id, { tag, path, dot });
+      });
+    }
+
+    buildAssetList();
+    buildLabels();
+
+    function setMeter(name, fraction, label) {
+      const fill = document.getElementById('meter-' + name);
+      const out = document.getElementById('telemetry-' + name);
+      if (fill) fill.style.width = clamp(fraction * 100, 0, 100).toFixed(1) + '%';
+      if (out && label) out.textContent = label;
+    }
+
+    function updateDetail(comp) {
+      if (!comp) return;
+      $('#detail-code').textContent = comp.code + ' // ' + comp.categoryEn;
+      $('#detail-name').textContent = comp.name;
+      $('#detail-en').textContent = comp.en;
+      $('#detail-state').textContent = state.simActive ? '冶炼联动' : comp.state;
+      $('#detail-state').className = 'mini-chip ' + (state.simActive ? 'split' : 'online');
+      $('#detail-category').textContent = comp.category;
+      $('#detail-desc').textContent = comp.desc;
+      const grid = $('#spec-grid');
+      grid.innerHTML = comp.specs.map(s => '<div class="spec-card"><label>' + s[0] + '</label><strong>' + s[1] + '</strong></div>').join('');
+      setMeter('heat', comp.metrics.heat, comp.metrics.heatLabel);
+      setMeter('health', comp.metrics.health, (comp.metrics.health * 100).toFixed(1) + ' %');
+      setMeter('load', comp.metrics.load, Math.round(comp.metrics.load * 100) + ' %');
+      updateDetailAction();
+      const d = new Date();
+      state.lastSync = d.toLocaleTimeString('zh-CN', { hour12: false });
+      $('#last-sync').textContent = state.lastSync;
+    }
+
+    function updateDetailAction() {
+      const comp = COMPONENT_MAP[state.selectedId];
+      if (!comp) return;
+      const btn = $('#detail-action');
+      if (state.simActive) {
+        btn.textContent = '冶炼中 · 拆解锁定';
+        btn.disabled = true;
+        return;
+      }
+      btn.disabled = false;
+      btn.textContent = comp.target > 0.5 ? '重新组装 / REASSEMBLE' : '拆解部件 / ISOLATE';
+    }
+
+    function updateAssetListUI() {
+      document.querySelectorAll('.asset-item').forEach(el => {
+        const comp = COMPONENT_MAP[el.dataset.id];
+        if (!comp) return;
+        el.classList.toggle('active', state.selectedId === comp.id);
+        el.classList.toggle('is-open', comp.target > 0.5);
+        const st = el.querySelector('.asset-state');
+        if (st) st.textContent = comp.target > 0.5 ? '−' : '+';
+      });
+    }
+
+    function toast(message, type = '') {
+      const stack = $('#toast-stack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = 'toast' + (type === 'warn' ? ' warn' : '');
+      el.textContent = message;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.style.transition = 'opacity .3s ease, transform .3s ease';
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 320);
+      }, 2900);
+    }
+
+    function setStatus(mode, phase) {
+      $('#system-mode').textContent = mode;
+      $('#system-phase').textContent = phase;
+      document.body.classList.toggle('running', state.simActive);
+    }
+
+    function selectComponent(id, opts = {}) {
+      const comp = COMPONENT_MAP[id];
+      if (!comp) return;
+      const wasSelected = state.selectedId === id;
+      state.selectedId = id;
+
+      if (opts.toggle && !state.simActive && !state.explodedAll) {
+        const willOpen = !(wasSelected && comp.target > 0.5);
+        COMPONENTS.forEach(c => { c.target = 0; });
+        comp.target = willOpen ? 1 : 0;
+        if (willOpen) {
+          state.explodedAll = false;
+          toast(comp.name + ' 已拆解 / COMPONENT ISOLATED');
+        } else {
+          toast(comp.name + ' 已组装 / COMPONENT ASSEMBLED');
+        }
+      }
+
+      updateDetail(comp);
+      updateAssetListUI();
+      updateDetailAction();
+    }
+
+    function toggleIsolate(id) {
+      const comp = COMPONENT_MAP[id];
+      if (!comp) return;
+      if (state.simActive) {
+        toast('冶炼进行中 · 拆解功能已锁定', 'warn');
+        return;
+      }
+      const open = comp.target <= 0.5;
+      state.explodedAll = false;
+      COMPONENTS.forEach(c => { c.target = 0; });
+      comp.target = open ? 1 : 0;
+      state.selectedId = id;
+      updateDetail(comp);
+      updateAssetListUI();
+      toast(comp.name + (open ? ' 已拆解 / ISOLATED' : ' 已组装 / ASSEMBLED'));
+    }
+
+    function setFullExploded(flag) {
+      if (state.simActive) {
+        toast('冶炼进行中 · 请先执行紧急关机', 'warn');
+        return;
+      }
+      state.explodedAll = flag;
+      COMPONENTS.forEach(c => { c.target = flag ? 1 : 0; });
+      updateAssetListUI();
+      updateDetailAction();
+      toast(flag ? '全部设备已展开 / FULL DISASSEMBLY' : '全部设备已组装 / FULL ASSEMBLY');
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const time = now.toLocaleTimeString('zh-CN', { hour12: false });
+      $('#clock-time').textContent = time;
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      $('#clock-date').textContent = y + '.' + m + '.' + d + ' · CST';
+    }
+
+    function updateWave(t) {
+      const el = $('#wave-line');
+      if (!el) return;
+      const comp = COMPONENT_MAP[state.selectedId];
+      const amp = state.simActive ? 8 : 5;
+      const base = comp ? (comp.metrics.load * 3 + 20) : 22;
+      const pts = [];
+      for (let i = 0; i <= 20; i++) {
+        const x = i * 15;
+        const y = base + Math.sin(t * 1.6 + i * 0.62) * amp + Math.sin(t * 3.2 + i * 0.19) * 2.2;
+        pts.push(x + ',' + y.toFixed(1));
+      }
+      el.setAttribute('points', pts.join(' '));
+    }
+
+    // initialize detail panel and clock
+    updateDetail(COMPONENT_MAP[state.selectedId]);
+    updateAssetListUI();
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    /* ============================================================
+       SIMULATION / MOLTEN STEEL FX
+       ============================================================ */
+    // Iron transfer car beside the furnace
+    const ironCar = new THREE.Group();
+    ironCar.position.set(-0.9, 0, 3.6);
+    ironCar.add(box(2.3, 0.28, 1.35, MAT.steelDark, 0, 0.22, 0));
+    [[-0.8, -0.62], [0.8, -0.62], [-0.8, 0.62], [0.8, 0.62]].forEach(([x, z]) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.16, 14), MAT.iron);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(x, 0.24, z);
+      ironCar.add(wheel);
+    });
+    ironCar.add(cyl(0.86, 0.7, 1.06, MAT.steelDark, 0, 0.42, 0, 22));
+    const carBath = cyl(0.72, 0.72, 0.05, new THREE.MeshStandardMaterial({ color: 0x3a1005, emissive: 0xff5a1a, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.5 }), 0, 1.44, 0, 20);
+    ironCar.add(carBath);
+    ironCar.add(torus(0.82, 0.06, MAT.steelLight, 0, 1.45, 0, Math.PI / 2, 0, 0, 24, 5));
+    fxRoot.add(ironCar);
+
+    // Conveyor ore path
+    const conveyorComp = COMPONENT_MAP.conveyor;
+    const conveyorBase = new THREE.Vector3().fromArray(conveyorComp.position);
+    const oreStart = conveyorComp.refs.start.clone().add(conveyorBase).add(new THREE.Vector3(0, 0.22, 0));
+    const oreEnd = conveyorComp.refs.end.clone().add(conveyorBase).add(new THREE.Vector3(0, 0.22, 0));
+    const oreCurve = new THREE.CatmullRomCurve3([
+      oreStart,
+      oreStart.clone().lerp(oreEnd, 0.33).add(new THREE.Vector3(0, 0.7, 0)),
+      oreStart.clone().lerp(oreEnd, 0.66).add(new THREE.Vector3(0, 0.4, 0)),
+      oreEnd
+    ]);
+
+    const ORE_COUNT = 110;
+    const orePositions = new Float32Array(ORE_COUNT * 3);
+    const oreSeeds = [];
+    for (let i = 0; i < ORE_COUNT; i++) {
+      oreSeeds.push({
+        off: Math.random(),
+        jx: (Math.random() - 0.5) * 0.75,
+        jy: Math.random() * 0.22,
+        jz: (Math.random() - 0.5) * 0.75,
+        speed: 0.11 + Math.random() * 0.03
+      });
+    }
+    const oreGeo = new THREE.BufferGeometry();
+    oreGeo.setAttribute('position', new THREE.BufferAttribute(orePositions, 3));
+    const orePoints = new THREE.Points(oreGeo, new THREE.PointsMaterial({
+      color: 0xe0c18a, size: 0.24, map: GLOW_TEX, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+    }));
+    orePoints.visible = false;
+    fxRoot.add(orePoints);
+    let oreTime = 0;
+
+    function updateOre(dt) {
+      oreTime += dt;
+      for (let i = 0; i < ORE_COUNT; i++) {
+        const seed = oreSeeds[i];
+        const t = (oreTime * seed.speed + seed.off) % 1;
+        const p = oreCurve.getPointAt(t);
+        orePositions[i * 3] = p.x + seed.jx;
+        orePositions[i * 3 + 1] = p.y + seed.jy + Math.sin(oreTime * 10 + i) * 0.03;
+        orePositions[i * 3 + 2] = p.z + seed.jz;
+      }
+      oreGeo.attributes.position.needsUpdate = true;
+    }
+
+    function createFlow(points, radius) {
+      const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+      const group = new THREE.Group();
+      const tubeMat = new THREE.MeshBasicMaterial({
+        color: 0xff5a1a, transparent: true, opacity: 0.8,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xffc46e, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, radius, 9, false), tubeMat));
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, radius * 0.38, 7, false), innerMat));
+      const orbs = [];
+      for (let i = 0; i < 9; i++) {
+        const orb = glowSprite(0xffb15e, 0.7, 0.85);
+        group.add(orb);
+        orbs.push(orb);
+      }
+      group.visible = false;
+      fxRoot.add(group);
+      return { curve, group, tubeMat, innerMat, orbs, radius };
+    }
+
+    const flows = {
+      tap: createFlow([
+        [-1.62, 1.44, 3.35], [-1.5, 1.12, 3.43], [-1.2, 0.84, 3.53], [-0.92, 0.66, 3.62]
+      ], 0.095),
+      transfer: createFlow([
+        [-0.9, 0.8, 3.62], [0.15, 3.0, 3.5], [1.25, 6.4, 2.5], [2.4, 8.0, 1.5], [3.28, 8.42, 0.9]
+      ], 0.07),
+      pour: createFlow([
+        [5.92, 6.95, 0.35], [6.8, 6.85, 1.9], [7.9, 6.55, 4.1], [9.2, 6.25, 6.4], [10.05, 6.05, 7.8]
+      ], 0.11),
+      cast: createFlow([
+        [10.16, 5.96, 7.96], [10.08, 5.55, 7.98], [9.98, 5.1, 8.0], [9.92, 4.72, 8.0]
+      ], 0.09)
+    };
+
+    function updateFlow(flow, on, time, alpha) {
+      flow.group.visible = on && alpha > 0.02;
+      if (!flow.group.visible) return;
+      const pulse = 0.72 + Math.sin(time * 9.0) * 0.16;
+      flow.tubeMat.opacity = alpha * pulse * 0.85;
+      flow.innerMat.opacity = alpha * (0.9 + Math.sin(time * 13) * 0.1);
+      for (let i = 0; i < flow.orbs.length; i++) {
+        const t = (time * 0.55 + i / flow.orbs.length) % 1;
+        const p = flow.curve.getPointAt(t);
+        const orb = flow.orbs[i];
+        orb.position.copy(p);
+        const s = 0.42 + Math.sin(time * 12 + i) * 0.1;
+        orb.scale.set(s, s, 1);
+        orb.material.opacity = alpha * (0.45 + 0.45 * Math.sin(time * 8 + i));
+      }
+    }
+
+    // flames
+    function makeFlame(radius, height, color, innerColor) {
+      const group = new THREE.Group();
+      const outerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const innerMat = new THREE.MeshBasicMaterial({ color: innerColor, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const outer = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 18, 1, true), outerMat);
+      outer.position.y = height / 2;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.45, height * 0.62, 14, 1, true), innerMat);
+      inner.position.y = height * 0.31;
+      group.add(outer, inner);
+      const halo = glowSprite(color, radius * 4.0, 0.35);
+      halo.position.y = height * 0.3;
+      group.add(halo);
+      group.userData = { outerMat, innerMat, outer, inner, halo };
+      group.visible = false;
+      fxRoot.add(group);
+      return group;
+    }
+
+    const furnaceFlame = makeFlame(0.65, 3.2, 0xff6a22, 0xffcf7a);
+    furnaceFlame.position.set(-5.6, 14.95, -1.2);
+    const converterFlame = makeFlame(1.45, 5.2, 0xff5a1a, 0xffd07a);
+    converterFlame.position.set(3.4, 8.55, 0.8);
+
+    // persistent spark fields
+    function createSparks(origin, color, count, spread, speed) {
+      const positions = new Float32Array(count * 3);
+      const velocities = new Float32Array(count * 3);
+      const lives = new Float32Array(count);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color, size: 0.12, map: GLOW_TEX, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+      });
+      const points = new THREE.Points(geo, mat);
+      points.visible = false;
+      fxRoot.add(points);
+      const field = {
+        points, geo, mat, positions, velocities, lives, origin: origin.clone(), spread, speed, count,
+        respawn(i) {
+          positions[i * 3] = origin.x + (Math.random() - 0.5) * spread * 1.3;
+          positions[i * 3 + 1] = origin.y + Math.random() * spread * 0.5;
+          positions[i * 3 + 2] = origin.z + (Math.random() - 0.5) * spread * 1.3;
+          const a = Math.random() * Math.PI * 2;
+          const s = speed * (0.25 + Math.random() * 0.75);
+          velocities[i * 3] = Math.cos(a) * s * 0.55;
+          velocities[i * 3 + 1] = s * (0.65 + Math.random() * 0.55);
+          velocities[i * 3 + 2] = Math.sin(a) * s * 0.55;
+          lives[i] = 0.6 + Math.random() * 1.1;
+        },
+        init() {
+          for (let i = 0; i < count; i++) {
+            this.respawn(i);
+            lives[i] *= Math.random();
+          }
+        },
+        update(dt, active) {
+          this.points.visible = active;
+          if (!active) return;
+          for (let i = 0; i < count; i++) {
+            if (lives[i] <= 0) this.respawn(i);
+            velocities[i * 3 + 1] -= 9.8 * dt;
+            positions[i * 3] += velocities[i * 3] * dt;
+            positions[i * 3 + 1] += velocities[i * 3 + 1] * dt;
+            positions[i * 3 + 2] += velocities[i * 3 + 2] * dt;
+            lives[i] -= dt;
+            if (positions[i * 3 + 1] < 0.15) lives[i] = Math.min(lives[i], 0.04);
+          }
+          this.geo.attributes.position.needsUpdate = true;
+        }
+      };
+      field.init();
+      return field;
+    }
+
+    const furnaceSparks = createSparks(new THREE.Vector3(-5.6, 15.0, -1.2), 0xffa04a, 90, 1.2, 6.0);
+    const converterSparks = createSparks(new THREE.Vector3(3.4, 9.0, 0.8), 0xffb35a, 150, 1.9, 8.0);
+    const castSparks = createSparks(new THREE.Vector3(11.1, 3.6, 8.0), 0xffc06a, 45, 0.8, 3.0);
+
+    // one-shot ignition bursts
+    const bursts = [];
+    function spawnBurst(origin, color, count = 120, speed = 9) {
+      const positions = new Float32Array(count * 3);
+      const velocities = new Float32Array(count * 3);
+      const lives = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = origin.x;
+        positions[i * 3 + 1] = origin.y;
+        positions[i * 3 + 2] = origin.z;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const s = speed * (0.25 + Math.random() * 0.75);
+        velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * s;
+        velocities[i * 3 + 1] = Math.abs(Math.cos(phi)) * s + 2.0;
+        velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * s;
+        lives[i] = 0.7 + Math.random() * 1.2;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color, size: 0.16, map: GLOW_TEX, transparent: true, opacity: 1,
+        blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+      });
+      const points = new THREE.Points(geo, mat);
+      fxRoot.add(points);
+      bursts.push({ points, geo, mat, positions, velocities, lives, count, life: 2.2, maxLife: 2.2 });
+    }
+
+    function updateBursts(dt) {
+      for (let b = bursts.length - 1; b >= 0; b--) {
+        const item = bursts[b];
+        item.life -= dt;
+        let anyAlive = false;
+        for (let i = 0; i < item.count; i++) {
+          if (item.lives[i] <= 0) continue;
+          anyAlive = true;
+          item.lives[i] -= dt;
+          item.velocities[i * 3 + 1] -= 8.5 * dt;
+          item.positions[i * 3] += item.velocities[i * 3] * dt;
+          item.positions[i * 3 + 1] += item.velocities[i * 3 + 1] * dt;
+          item.positions[i * 3 + 2] += item.velocities[i * 3 + 2] * dt;
+        }
+        item.geo.attributes.position.needsUpdate = true;
+        item.mat.opacity = clamp(item.life / item.maxLife, 0, 1);
+        if (item.life <= 0 || !anyAlive) {
+          fxRoot.remove(item.points);
+          item.geo.dispose();
+          item.mat.dispose();
+          bursts.splice(b, 1);
+        }
+      }
+    }
+
+    // furnace smoke
+    const smokeSprites = [];
+    for (let i = 0; i < 7; i++) {
+      const smoke = glowSprite(0x6f8794, 2.5, 0.11);
+      smoke.position.set(-5.6 + (Math.random() - 0.5) * 1.2, 15.4 + i * 1.2, -1.2 + (Math.random() - 0.5) * 1.2);
+      smoke.userData = { phase: Math.random() * 6, baseX: smoke.position.x, baseZ: smoke.position.z };
+      smoke.visible = false;
+      fxRoot.add(smoke);
+      smokeSprites.push(smoke);
+    }
+
+    const processEl = $('#process-panel');
+    const stageEls = Array.from(document.querySelectorAll('.stage-node'));
+    const telemetry = { temp: 25, o2: 0, energy: 0 };
+
+    function updateStageTrack(index) {
+      stageEls.forEach((el, i) => {
+        el.classList.toggle('done', i < index);
+        el.classList.toggle('active', i === index);
+      });
+    }
+
+    function setTopMetrics(temp, o2, energy) {
+      $('#metric-temp').innerHTML = fmt(temp) + '<span>°C</span>';
+      $('#metric-o2').innerHTML = o2.toFixed(1) + '<span>MPa</span>';
+      $('#metric-energy').innerHTML = fmt(energy) + '<span>MW</span>';
+    }
+
+    function setSimButtons(running) {
+      $('#ignite-btn').disabled = running;
+      $('#disassemble-btn').disabled = running;
+      $('#assemble-btn').disabled = running;
+      $('#shutdown-btn').disabled = false;
+    }
+
+    function startSimulation() {
+      if (state.simActive) {
+        toast('冶炼流程正在运行中', 'warn');
+        return;
+      }
+      if (state.simComplete) stopSimulation(true);
+      state.simActive = true;
+      state.simComplete = false;
+      state.simTime = 0;
+      state.simStage = -1;
+      state.explodedAll = false;
+      telemetry.temp = 25;
+      telemetry.o2 = 0;
+      telemetry.energy = 0;
+      oreTime = 0;
+      COMPONENTS.forEach(c => { c.target = 0; });
+      updateAssetListUI();
+      updateDetailAction();
+      setSimButtons(true);
+      processEl.classList.add('visible');
+      $('#process-percent').textContent = '0%';
+      $('#process-bar').style.width = '0%';
+      updateStageTrack(-1);
+      setStatus('IGNITION SEQUENCE', '点火程序启动 · 系统联动');
+      document.body.classList.add('running');
+      spawnBurst(new THREE.Vector3(-5.6, 14.2, -1.2), 0xff8a32, 150, 10);
+      spawnBurst(new THREE.Vector3(3.4, 8.8, 0.8), 0xff6a22, 110, 8);
+      flyCamera(new THREE.Vector3(22, 18.5, 30), new THREE.Vector3(0.6, 5.8, 1.4), 1.8);
+      toast('点火成功 · 全流程冶炼开始 / IGNITION OK');
+      AudioEngine.ignition();
+    }
+
+    function stopSimulation(silent = false) {
+      state.simActive = false;
+      state.simComplete = false;
+      state.simTime = 0;
+      state.simStage = -1;
+      processEl.classList.remove('visible');
+      $('#process-percent').textContent = '0%';
+      $('#process-bar').style.width = '0%';
+      updateStageTrack(-1);
+      Object.values(flows).forEach(f => { f.group.visible = false; });
+      orePoints.visible = false;
+      furnaceFlame.visible = false;
+      converterFlame.visible = false;
+      furnaceSparks.points.visible = false;
+      converterSparks.points.visible = false;
+      castSparks.points.visible = false;
+      furnaceLight.intensity = 0;
+      converterLight.intensity = 0;
+      ladleLight.intensity = 0;
+      castLight.intensity = 0;
+      setTopMetrics(25, 0, 0);
+      telemetry.temp = 25; telemetry.o2 = 0; telemetry.energy = 0;
+      const vessel = COMPONENT_MAP.converter.refs.vessel;
+      if (vessel) vessel.rotation.z = 0;
+      const slab = COMPONENT_MAP.caster.refs.slab;
+      if (slab) {
+        slab.scale.x = 0.1;
+        slab.material.emissiveIntensity = 0.5;
+      }
+      document.body.classList.remove('running');
+      setStatus('SYSTEM STANDBY', '待机 / 全部系统正常');
+      setSimButtons(false);
+      updateDetail(COMPONENT_MAP[state.selectedId]);
+      if (!silent) toast('紧急关机完成 · 系统已回到待机状态', 'warn');
+      AudioEngine.shutdown();
+    }
+
+    function finishSimulation() {
+      state.simActive = false;
+      state.simComplete = true;
+      state.simStage = 5;
+      stageEls.forEach(el => { el.classList.add('done'); el.classList.remove('active'); });
+      $('#process-percent').textContent = '100%';
+      $('#process-bar').style.width = '100%';
+      setTopMetrics(1518, 21, 54);
+      setStatus('SMELTING COMPLETE', '冶炼完成 · 铸坯已下线');
+      document.body.classList.remove('running');
+      setSimButtons(false);
+      updateDetailAction();
+      toast('全流程冶炼完成 · 铸坯已成功下线');
+      Object.values(flows).forEach(f => { f.group.visible = false; });
+      furnaceFlame.visible = false;
+      converterFlame.visible = false;
+      furnaceSparks.points.visible = false;
+      converterSparks.points.visible = false;
+      castSparks.points.visible = false;
+      furnaceLight.intensity = 0.2;
+      converterLight.intensity = 0;
+      ladleLight.intensity = 0.35;
+      castLight.intensity = 1.3;
+      const slab = COMPONENT_MAP.caster.refs.slab;
+      if (slab) {
+        slab.scale.x = 1;
+        slab.material.emissiveIntensity = 1.25;
+        slab.material.color.setHex(0x5a1a08);
+      }
+      setTimeout(() => {
+        if (!state.simActive) processEl.classList.remove('visible');
+      }, 6500);
+    }
+
+    function updateSimulation(dt, elapsed) {
+      if (!state.simActive) return;
+      state.simTime += dt;
+      const t = state.simTime;
+      if (t >= state.simDuration) {
+        finishSimulation();
+        return;
+      }
+
+      let idx = 0;
+      for (let i = STAGES.length - 1; i >= 0; i--) {
+        if (t >= STAGES[i].start) { idx = i; break; }
+      }
+      if (idx !== state.simStage) {
+        state.simStage = idx;
+        updateStageTrack(idx);
+        const st = STAGES[idx];
+        setStatus('STAGE ' + String(idx + 1).padStart(2, '0') + ' / ' + st.label.toUpperCase(), st.phase + ' · 实时仿真中');
+        toast('阶段 ' + (idx + 1) + '/6 · ' + st.label + ' / ' + st.phase);
+        if (idx === 1) spawnBurst(new THREE.Vector3(-5.6, 14.4, -1.2), 0xff8a32, 90, 7);
+        if (idx === 3) spawnBurst(new THREE.Vector3(3.4, 8.8, 0.8), 0xffb35a, 100, 8);
+      }
+
+      const st = STAGES[idx];
+      const local = clamp((t - st.start) / (st.end - st.start), 0, 1);
+      const fadeIn = clamp(local * 6, 0, 1);
+      const fadeOut = clamp((1 - local) * 6, 0, 1);
+      const alpha = Math.min(fadeIn, fadeOut);
+
+      telemetry.temp = damp(telemetry.temp, st.temp, 2.2, dt);
+      telemetry.o2 = damp(telemetry.o2, st.o2, 2.2, dt);
+      telemetry.energy = damp(telemetry.energy, st.energy, 2.2, dt);
+      setTopMetrics(telemetry.temp, telemetry.o2, telemetry.energy);
+
+      const pct = clamp(t / state.simDuration, 0, 1);
+      $('#process-percent').textContent = Math.round(pct * 100) + '%';
+      $('#process-bar').style.width = (pct * 100).toFixed(1) + '%';
+
+      const comp = COMPONENT_MAP[state.selectedId];
+      if (comp) {
+        setMeter('heat', telemetry.temp / 1800, fmt(telemetry.temp) + ' °C');
+        setMeter('load', telemetry.energy / 100, Math.round(telemetry.energy) + ' %');
+        setMeter('health', comp.metrics.health, (comp.metrics.health * 100).toFixed(1) + ' %');
+      }
+
+      // stage-specific visuals
+      orePoints.visible = idx === 0;
+      if (idx === 0) updateOre(dt);
+
+      updateFlow(flows.tap, idx === 1, elapsed, idx === 1 ? alpha : 0);
+      updateFlow(flows.transfer, idx === 2, elapsed, idx === 2 ? alpha : 0);
+      updateFlow(flows.pour, idx === 3, elapsed, idx === 3 ? alpha : 0);
+      updateFlow(flows.cast, idx === 4, elapsed, idx === 4 ? alpha : 0);
+
+      furnaceFlame.visible = idx === 1;
+      if (furnaceFlame.visible) {
+        const puff = 0.8 + Math.sin(elapsed * 17) * 0.12 + Math.sin(elapsed * 7.3) * 0.08;
+        const pulseY = 0.9 + Math.sin(elapsed * 11) * 0.14;
+        furnaceFlame.scale.set(puff, pulseY, puff);
+        furnaceFlame.userData.outerMat.opacity = 0.32 + Math.sin(elapsed * 15) * 0.1;
+      }
+      converterFlame.visible = idx === 3;
+      if (converterFlame.visible) {
+        const puff = 0.85 + Math.sin(elapsed * 19) * 0.13;
+        converterFlame.scale.set(puff, 0.9 + Math.sin(elapsed * 9.4) * 0.16, puff);
+        converterFlame.userData.outerMat.opacity = 0.38 + Math.sin(elapsed * 13) * 0.12;
+      }
+
+      furnaceSparks.points.visible = idx === 1;
+      if (idx === 1) furnaceSparks.update(dt, true);
+      converterSparks.points.visible = idx === 3;
+      if (idx === 3) converterSparks.update(dt, true);
+      castSparks.points.visible = idx === 4 || idx === 5;
+      if (idx === 4 || idx === 5) castSparks.update(dt, true);
+
+      furnaceLight.intensity = damp(furnaceLight.intensity, idx === 1 ? 16 : (idx === 2 ? 6 : 2.5), 3, dt);
+      converterLight.intensity = damp(converterLight.intensity, idx === 3 ? 22 : (idx === 4 ? 5 : 1), 3, dt);
+      ladleLight.intensity = damp(ladleLight.intensity, idx === 2 ? 8 : (idx === 3 || idx === 4 ? 10 : 2), 3, dt);
+      castLight.intensity = damp(castLight.intensity, idx === 4 ? 10 : (idx === 5 ? 5 : 1), 3, dt);
+
+      const vessel = COMPONENT_MAP.converter.refs.vessel;
+      if (vessel) vessel.rotation.z = idx === 3 ? -0.13 * Math.sin(local * Math.PI) : damp(vessel.rotation.z, 0, 3, dt);
+      const bath = COMPONENT_MAP.converter.refs.bath;
+      if (bath) bath.material.emissiveIntensity = idx >= 3 ? 1.2 + Math.sin(elapsed * 8) * 0.25 : 0.55;
+
+      const slab = COMPONENT_MAP.caster.refs.slab;
+      if (slab) {
+        const grow = idx === 4 ? clamp(local * 1.4, 0, 1) : (idx === 5 ? 1 : 0.1);
+        slab.scale.x = 0.1 + grow * 0.9;
+        slab.material.emissiveIntensity = idx === 4 ? 0.7 + grow * 1.7 : (idx === 5 ? 1.8 : 0.5);
+      }
+    }
+
+    /* ============================================================
+       AUDIO ENGINE
+       ============================================================ */
+    const AudioEngine = {
+      ctx: null,
+      master: null,
+      init() {
+        if (this.ctx) return true;
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return false;
+        this.ctx = new AudioCtor();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.16;
+        this.master.connect(this.ctx.destination);
+        return true;
+      },
+      tone(freq, duration = 0.12, type = 'sine', level = 0.12, delay = 0, slideTo = null) {
+        if (!this.ctx || !state.sound) return;
+        const ctx = this.ctx;
+        const t0 = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+        if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + duration);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t0 + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(t0);
+        osc.stop(t0 + duration + 0.04);
+      },
+      noise(duration = 0.28, level = 0.08, delay = 0, cutoff = 1400) {
+        if (!this.ctx || !state.sound) return;
+        const ctx = this.ctx;
+        const t0 = ctx.currentTime + delay;
+        const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(cutoff, t0);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(level, t0);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+        source.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        source.start(t0);
+        source.stop(t0 + duration);
+      },
+      click() {
+        this.tone(680, 0.045, 'triangle', 0.035, 0, 880);
+      },
+      ignition() {
+        if (!state.sound) return;
+        this.noise(1.25, 0.1, 0, 900);
+        this.tone(72, 1.0, 'sine', 0.17, 0, 44);
+        this.tone(150, 0.8, 'sawtooth', 0.06, 0.08, 90);
+        this.tone(420, 0.36, 'triangle', 0.07, 0.3, 760);
+        this.tone(620, 0.55, 'sine', 0.05, 0.72, 300);
+      },
+      shutdown() {
+        if (!state.sound) return;
+        this.noise(0.55, 0.065, 0, 520);
+        this.tone(330, 0.6, 'sine', 0.08, 0, 62);
+        this.tone(190, 0.45, 'triangle', 0.04, 0.18, 48);
+      }
+    };
+
+    function updateSoundUI() {
+      const wave = $('#sound-wave');
+      const mute = $('#sound-mute');
+      const btn = $('#sound-btn');
+      if (wave) wave.style.display = state.sound ? '' : 'none';
+      if (mute) mute.style.display = state.sound ? 'none' : '';
+      if (btn) {
+        btn.style.color = state.sound ? 'var(--cyan)' : '';
+        btn.style.borderColor = state.sound ? 'rgba(55, 216, 255, 0.48)' : '';
+        btn.title = state.sound ? '关闭声音' : '开启声音';
+      }
+    }
+
+    async function toggleSound() {
+      state.sound = !state.sound;
+      if (state.sound) {
+        if (AudioEngine.init() && AudioEngine.ctx) {
+          try { await AudioEngine.ctx.resume(); } catch (err) { void err; }
+          AudioEngine.master.gain.setTargetAtTime(0.16, AudioEngine.ctx.currentTime, 0.08);
+        }
+        AudioEngine.tone(540, 0.09, 'triangle', 0.09, 0, 820);
+      } else if (AudioEngine.master && AudioEngine.ctx) {
+        AudioEngine.master.gain.setTargetAtTime(0.0001, AudioEngine.ctx.currentTime, 0.05);
+      }
+      updateSoundUI();
+      toast(state.sound ? '声音已开启 / AUDIO ON' : '声音已关闭 / AUDIO MUTED');
+    }
+
+    /* ============================================================
+       CAMERA / PICKING / HIGHLIGHTS
+       ============================================================ */
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const hoverTip = $('#hover-tip');
+    const labelAnchor = new THREE.Vector3();
+    const labelProjected = new THREE.Vector3();
+    const hotspotAnchor = new THREE.Vector3();
+    let lastHoverCheck = 0;
+
+    function getWorldAnchor(comp, target) {
+      target.fromArray(comp.anchor || [0, 0, 0]);
+      return comp.group.localToWorld(target);
+    }
+
+    function focusComponent(comp) {
+      if (!comp) return;
+      scene.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(comp.group);
+      if (bounds.isEmpty()) return;
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      const distance = clamp(size.length() * 0.86, 10.5, 34);
+      const direction = camera.position.clone().sub(controls.target);
+      if (direction.lengthSq() < 0.001) direction.set(1, 0.6, 1);
+      direction.normalize();
+      if (direction.y < 0.22) {
+        direction.y = 0.22;
+        direction.normalize();
+      }
+      flyCamera(center.clone().addScaledVector(direction, distance), center, 1.3);
+      toast('镜头聚焦 · ' + comp.name + ' / ' + comp.code);
+    }
+
+    function updateCameraTween(dt) {
+      if (!camTween.active) return;
+      camTween.time += dt;
+      const u = clamp(camTween.time / camTween.duration, 0, 1);
+      const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      camera.position.lerpVectors(camTween.fromPos, camTween.toPos, e);
+      controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, e);
+      if (u >= 1) {
+        camera.position.copy(camTween.toPos);
+        controls.target.copy(camTween.toTarget);
+        camTween.active = false;
+        controls.enabled = true;
+      }
+    }
+
+    function pickComponentAt(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(PICKABLES, false);
+      for (let i = 0; i < hits.length; i++) {
+        const id = hits[i].object.userData.componentId;
+        if (id && COMPONENT_MAP[id]) return COMPONENT_MAP[id];
+      }
+      return null;
+    }
+
+    function setHovered(comp, clientX = 0, clientY = 0) {
+      const nextId = comp ? comp.id : null;
+      const changed = nextId !== state.hoveredId;
+      state.hoveredId = nextId;
+      renderer.domElement.style.cursor = comp ? 'pointer' : 'grab';
+      if (comp) {
+        hoverTip.innerHTML = comp.name + ' <span>' + comp.code + '</span>';
+        hoverTip.style.left = clamp(clientX + 12, 8, window.innerWidth - 180) + 'px';
+        hoverTip.style.top = clamp(clientY + 14, 8, window.innerHeight - 48) + 'px';
+        hoverTip.classList.add('visible');
+      } else {
+        hoverTip.classList.remove('visible');
+      }
+      if (changed && comp) AudioEngine.tone(1150, 0.025, 'sine', 0.012);
+    }
+
+    function refreshHover(clientX, clientY) {
+      const comp = pickComponentAt(clientX, clientY);
+      setHovered(comp, clientX, clientY);
+    }
+
+    const pointerGesture = { active: false, x: 0, y: 0, time: 0 };
+    renderer.domElement.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      pointerGesture.active = true;
+      pointerGesture.x = e.clientX;
+      pointerGesture.y = e.clientY;
+      pointerGesture.time = performance.now();
+      setHovered(null);
+    });
+
+    renderer.domElement.addEventListener('pointermove', e => {
+      if (e.buttons !== 0) {
+        hoverTip.classList.remove('visible');
+        return;
+      }
+      const now = performance.now();
+      if (now - lastHoverCheck < 38) return;
+      lastHoverCheck = now;
+      refreshHover(e.clientX, e.clientY);
+    });
+
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!pointerGesture.active || e.button !== 0) return;
+      pointerGesture.active = false;
+      const moved = Math.hypot(e.clientX - pointerGesture.x, e.clientY - pointerGesture.y);
+      const elapsedMs = performance.now() - pointerGesture.time;
+      if (moved > 7 || elapsedMs > 720) return;
+      const comp = pickComponentAt(e.clientX, e.clientY);
+      if (!comp) return;
+      selectComponent(comp.id, { toggle: true });
+      AudioEngine.click();
+      refreshHover(e.clientX, e.clientY);
+    });
+
+    renderer.domElement.addEventListener('pointerleave', () => {
+      pointerGesture.active = false;
+      setHovered(null);
+    });
+
+    renderer.domElement.addEventListener('dblclick', e => {
+      e.preventDefault();
+      resetView();
+    });
+
+    function updateExplosions(dt) {
+      COMPONENTS.forEach(comp => {
+        comp.explode = damp(comp.explode, comp.target, 5.1, dt);
+        if (Math.abs(comp.explode - comp.target) < 0.0005) comp.explode = comp.target;
+        const value = easeOut(comp.explode);
+        comp.parts.forEach(part => {
+          part.object.position.copy(part.base).addScaledVector(part.offset, value);
+        });
+      });
+    }
+
+    function updateComponentGlow(dt, elapsed) {
+      const activeComp = state.simActive ? STAGES[clamp(state.simStage, 0, STAGES.length - 1)].comp : null;
+      COMPONENTS.forEach((comp, index) => {
+        const selected = state.selectedId === comp.id;
+        const hovered = state.hoveredId === comp.id;
+        const staged = state.simActive && activeComp === comp.id;
+        const opened = comp.target > 0.5;
+        let outlineTarget = opened ? 0.27 : 0.035;
+        if (hovered) outlineTarget = Math.max(outlineTarget, 0.38);
+        if (selected) outlineTarget = Math.max(outlineTarget, 0.56 + Math.sin(elapsed * 3.2 + index) * 0.07);
+        if (staged) outlineTarget = Math.max(outlineTarget, 0.62 + Math.sin(elapsed * 4.2) * 0.1);
+        const edgeTarget = outlineTarget * 1.18;
+        comp.outlineMat.opacity = damp(comp.outlineMat.opacity, outlineTarget, 8, dt);
+        comp.edgeMat.opacity = damp(comp.edgeMat.opacity, edgeTarget, 8, dt);
+        const show = comp.outlineMat.opacity > 0.012;
+        comp.outlines.forEach(o => { o.visible = show; });
+      });
+    }
+
+    function updateLabels() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const uiHidden = !state.ready || guideOpen;
+      const leftEdge = w > 1120 ? 292 : (w > 820 ? 236 : 18);
+      const rightEdge = w > 1120 ? 374 : (w > 820 ? 268 : 14);
+      const minY = 90;
+      const maxY = h - 144;
+
+      COMPONENTS.forEach(comp => {
+        const entry = labelMap.get(comp.id);
+        if (!entry) return;
+        getWorldAnchor(comp, labelAnchor);
+        labelProjected.copy(labelAnchor).project(camera);
+        const onScreen = labelProjected.z > -1 && labelProjected.z < 1 &&
+          labelProjected.x > -1.1 && labelProjected.x < 1.1 &&
+          labelProjected.y > -1.1 && labelProjected.y < 1.1;
+        const distance = camera.position.distanceTo(labelAnchor);
+        const active = state.selectedId === comp.id;
+        const visible = !uiHidden && onScreen && (distance < 90 || active);
+
+        entry.tag.classList.toggle('visible', visible);
+        entry.tag.classList.toggle('active', visible && active);
+        entry.path.classList.toggle('visible', visible);
+        entry.dot.classList.toggle('visible', visible);
+        if (!visible) return;
+
+        const sx = (labelProjected.x * 0.5 + 0.5) * w;
+        const sy = (-labelProjected.y * 0.5 + 0.5) * h;
+        const tagW = entry.tag.offsetWidth || 118;
+        const tagH = entry.tag.offsetHeight || 34;
+        const side = sx > w * 0.56 ? -1 : 1;
+        let tx = sx + (side > 0 ? 40 : -40 - tagW);
+        tx = clamp(tx, leftEdge, w - rightEdge - tagW);
+        const ty = clamp(sy - tagH * 0.52, minY, maxY);
+        entry.tag.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0)';
+        const endX = side > 0 && tx >= sx ? tx : (tx + tagW < sx ? tx + tagW : tx + tagW);
+        const endY = ty + Math.min(tagH * 0.5, 18);
+        const elbowX = sx + side * 24;
+        entry.path.setAttribute('d', 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) +
+          ' L ' + elbowX.toFixed(1) + ' ' + sy.toFixed(1) +
+          ' L ' + endX.toFixed(1) + ' ' + endY.toFixed(1));
+        entry.dot.setAttribute('cx', sx.toFixed(1));
+        entry.dot.setAttribute('cy', sy.toFixed(1));
+      });
+    }
+    function updateHotspots(dt, elapsed) {
+      const activeComp = state.simActive ? STAGES[clamp(state.simStage, 0, STAGES.length - 1)].comp : null;
+      COMPONENTS.forEach((comp, index) => {
+        const hs = comp.hotspot;
+        if (!hs) return;
+        getWorldAnchor(comp, hotspotAnchor);
+        hs.position.copy(hotspotAnchor);
+        hs.quaternion.copy(camera.quaternion);
+        const selected = state.selectedId === comp.id;
+        const hovered = state.hoveredId === comp.id;
+        const staged = activeComp === comp.id;
+        const active = selected || hovered || staged;
+        const visible = state.ready && !guideOpen && (active || comp.target > 0.16);
+        hs.visible = visible;
+        if (!visible) return;
+        const targetScale = active ? 1.42 : 1.0;
+        hs.scale.x = damp(hs.scale.x, targetScale, 7, dt);
+        hs.scale.y = hs.scale.x;
+        hs.scale.z = hs.scale.x;
+        const data = hs.userData;
+        data.mat.opacity = damp(data.mat.opacity, active ? 0.9 : 0.46, 7, dt);
+        data.ring1.rotation.z = elapsed * (0.55 + index * 0.02);
+        data.ring2.rotation.z = -elapsed * 0.82;
+        const pulse = 1 + Math.sin(elapsed * 3.4 + index) * 0.09;
+        data.ring1.scale.setScalar(pulse);
+        data.dot.scale.setScalar(0.8 + Math.sin(elapsed * 5.5 + index) * 0.2);
+      });
+    }
+
+    function updateWorldAnimation(dt, elapsed) {
+      dust.rotation.y = elapsed * 0.006;
+      dust.material.opacity = 0.43 + Math.sin(elapsed * 0.7) * 0.08;
+      grid.material.opacity = 0.29 + Math.sin(elapsed * 0.38) * 0.055;
+      ringMat.opacity = 0.12 + Math.sin(elapsed * 0.55) * 0.035;
+      stripMat.opacity = 0.58 + Math.sin(elapsed * 1.5) * 0.13;
+
+      const ladle = COMPONENT_MAP.ladle;
+      if (ladle.refs.arm) {
+        const simTurn = state.simActive && (state.simStage === 2 || state.simStage === 3);
+        ladle.refs.arm.rotation.y = -1.0 + Math.sin(elapsed * 0.28) * 0.12 +
+          (simTurn ? Math.sin(elapsed * 1.15) * 0.22 : 0);
+      }
+      const control = COMPONENT_MAP.control;
+      if (control.refs.holoRing) control.refs.holoRing.rotation.z = elapsed * 0.72;
+      if (control.refs.beacon) {
+        const s = 0.86 + Math.sin(elapsed * 2.6) * 0.18;
+        control.refs.beacon.scale.set(s, s, 1);
+        control.refs.beacon.material.opacity = 0.52 + Math.sin(elapsed * 2.6) * 0.25;
+      }
+
+      const smokeOn = state.simActive && (state.simStage === 1 || state.simStage === 3);
+      smokeSprites.forEach((smoke, i) => {
+        smoke.visible = smokeOn;
+        if (!smokeOn) return;
+        smoke.position.y += dt * (0.72 + i * 0.035);
+        smoke.position.x = smoke.userData.baseX + Math.sin(elapsed * 0.65 + smoke.userData.phase) * (0.4 + i * 0.08);
+        smoke.position.z = smoke.userData.baseZ + Math.cos(elapsed * 0.5 + smoke.userData.phase) * 0.35;
+        smoke.material.opacity = 0.055 + (i / smokeSprites.length) * 0.055;
+        if (smoke.position.y > 26.5) {
+          smoke.position.y = 15.2 + Math.random() * 0.8;
+          smoke.position.x = smoke.userData.baseX;
+          smoke.position.z = smoke.userData.baseZ;
+        }
+      });
+
+      const carTargetX = state.simActive && state.simStage === 2 ? -0.45 : -0.9;
+      ironCar.position.x = damp(ironCar.position.x, carTargetX, 1.2, dt);
+    }
+
+    function updateComposerOnResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(w, h);
+      composer.setPixelRatio(Math.min(pixelRatio, 1.75));
+      composer.setSize(w, h);
+      bloomPass.resolution.set(w, h);
+    }
+
+    window.addEventListener('resize', updateComposerOnResize);
+
+    /* ============================================================
+       GUIDE / CONTROL BINDINGS
+       ============================================================ */
+    let guideOpen = true;
+
+    function showGuide(visible) {
+      guideOpen = !!visible;
+      const modal = $('#guide-modal');
+      if (modal) modal.classList.toggle('visible', guideOpen);
+      controls.enabled = !guideOpen && !camTween.active;
+      if (!guideOpen && state.ready) {
+        $('#hover-tip').classList.remove('visible');
+        toast('控制系统已解锁 · 可拖拽旋转并点击设备');
+      }
+    }
+
+    function emergencyStop() {
+      if (state.simActive || state.simComplete) {
+        stopSimulation();
+      } else {
+        toast('系统当前已处于待机状态 / ALREADY STANDBY', 'warn');
+      }
+    }
+
+    function bindControls() {
+      $('#disassemble-btn').addEventListener('click', () => setFullExploded(true));
+      $('#assemble-btn').addEventListener('click', () => setFullExploded(false));
+      $('#ignite-btn').addEventListener('click', () => startSimulation());
+      $('#shutdown-btn').addEventListener('click', emergencyStop);
+      $('#reset-btn').addEventListener('click', resetView);
+      $('#help-btn').addEventListener('click', () => showGuide(true));
+      $('#sound-btn').addEventListener('click', () => { void toggleSound(); });
+      $('#guide-x').addEventListener('click', () => showGuide(false));
+      $('#guide-enter').addEventListener('click', () => showGuide(false));
+      $('#guide-modal').addEventListener('click', e => {
+        if (e.target === $('#guide-modal')) showGuide(false);
+      });
+
+      $('#detail-action').addEventListener('click', () => toggleIsolate(state.selectedId));
+      $('#focus-btn').addEventListener('click', () => focusComponent(COMPONENT_MAP[state.selectedId]));
+
+      assetListEl.addEventListener('click', e => {
+        const item = e.target.closest('.asset-item');
+        if (!item) return;
+        const id = item.dataset.id;
+        const comp = COMPONENT_MAP[id];
+        if (!comp) return;
+        if (e.target.closest('.asset-state')) {
+          toggleIsolate(id);
+          return;
+        }
+        selectComponent(id);
+        focusComponent(comp);
+      });
+
+      assetListEl.addEventListener('dblclick', e => {
+        const item = e.target.closest('.asset-item');
+        if (!item || e.target.closest('.asset-state')) return;
+        toggleIsolate(item.dataset.id);
+      });
+
+      document.querySelectorAll('.control-btn, .detail-primary, .detail-focus, .square-btn, .asset-item').forEach(btn => {
+        btn.addEventListener('click', () => AudioEngine.click());
+      });
+
+      window.addEventListener('keydown', e => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+        const key = e.key.toLowerCase();
+        if (key === 'escape') {
+          if (guideOpen) showGuide(false);
+          return;
+        }
+        if (guideOpen) return;
+        if (key === 'e') {
+          e.preventDefault();
+          setFullExploded(true);
+        } else if (key === 'g') {
+          e.preventDefault();
+          setFullExploded(false);
+        } else if (key === 'i') {
+          e.preventDefault();
+          startSimulation();
+        } else if (key === 'p') {
+          e.preventDefault();
+          emergencyStop();
+        } else if (key === 'r') {
+          e.preventDefault();
+          resetView();
+        }
+      });
+    }
+
+    /* ============================================================
+       MAIN LOOP / BOOT
+       ============================================================ */
+    const clock = new THREE.Clock();
+    let elapsed = 0;
+    let frameCount = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      elapsed += dt;
+      frameCount++;
+
+      updateCameraTween(dt);
+      controls.update();
+      updateExplosions(dt);
+      updateSimulation(dt, elapsed);
+      updateBursts(dt);
+      updateWorldAnimation(dt, elapsed);
+      scene.updateMatrixWorld(true);
+      updateComponentGlow(dt, elapsed);
+      updateLabels();
+      updateHotspots(dt, elapsed);
+      if (frameCount % 2 === 0) updateWave(elapsed);
+
+      composer.render(dt);
+    }
+
+    function bootExperience() {
+      bindControls();
+      updateSoundUI();
+      updateComposerOnResize();
+      updateDetail(COMPONENT_MAP[state.selectedId]);
+      updateAssetListUI();
+      updateDetailAction();
+      animate();
+
+      window.__nexusBooted = true;
+      const loaderSub = $('#loader-sub');
+      if (loaderSub) loaderSub.textContent = 'DIGITAL TWIN ONLINE · 10 ASSETS LINKED';
+
+      setTimeout(() => {
+        $('#loading').classList.add('hidden');
+        state.ready = true;
+        showGuide(true);
+        setTimeout(() => {
+          const loading = $('#loading');
+          if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
+        }, 1100);
+      }, 650);
+    }
+
+    bootExperience();
+  </script>
+</body>
+</html>
