@@ -100,7 +100,9 @@ Playwright 脚本，与最终成品无关。
 > `03-snow-cabin/`、`04-otaru-post-office/` 是同样题材的另一套更完整的源码实现，两套并存。
 
 `06-dragon-palace/` 是**东海龙宫·精绘版**，含 20 张实机截图与游览说明。
-`07-ironworks/` 是**钢铁工厂 IRONWORKS 3D** 三维控制台。
+`07-ironworks/` 收了两个钢厂三维页面：**钢铁工厂 IRONWORKS 3D**（`ironworks.html`）
+与 **NEXUS STEELWORKS 智能钢厂数字孪生**（`nexus-steelworks.html`，含设备组件清单、
+设备档案与高炉/转炉等热点详情面板）。两个文件都自带全部依赖，双击即可运行。
 
 ## 许可
 
