@@ -1,0 +1,1089 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>钢铁工厂 · IRONWORKS 3D</title>
+<style>
+  :root{--bg:#070d17;--panel:#0b1422;--line:#203145;--muted:#91a7bd;--text:#e8f2fc;--cyan:#63e3ff;--mono:"Cascadia Mono",Consolas,monospace}
+  *{box-sizing:border-box}
+  body{margin:0;min-width:320px;background:var(--bg);color:var(--text);font:14px/1.55 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+  button:disabled{opacity:.38;cursor:default}
+  .shell{max-width:1800px;margin:auto;padding:0 28px 19px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:13px}
+  .brand-icon{width:39px;height:39px;display:grid;place-items:center;border:1px solid #3b95b0;border-radius:9px;color:var(--cyan);background:#0c2736;box-shadow:inset 0 0 15px #40c8ff19;font:23px var(--mono)}
+  .brand strong{display:block;font-size:19px;letter-spacing:.045em;line-height:1.2}
+  .mono,.eyebrow{font-family:var(--mono);letter-spacing:.12em}
+  .brand small,.eyebrow{color:var(--muted);font-size:10px}
+  .status{display:flex;align-items:center;gap:9px;padding:7px 12px;border:1px solid #274052;border-radius:6px;color:#b8cce0;background:#0b1926;font-size:12px;white-space:nowrap}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 9px var(--cyan);flex:none}
+  .status.hot{border-color:#845038;color:#ffd1a8}.status.hot .dot{background:#ff975c;box-shadow:0 0 10px #ff693b}
+  .intro{display:flex;justify-content:space-between;align-items:end;gap:16px;padding:23px 0 17px}
+  .intro .eyebrow{color:var(--cyan)}
+  h1{margin:1px 0 0;font-size:clamp(25px,3vw,35px);line-height:1.25;letter-spacing:.025em}
+  .help{color:var(--muted);font-size:12px;margin:0 0 3px;text-align:right}
+  .dashboard{display:grid;grid-template-columns:208px minmax(0,1fr) 268px;gap:12px}
+  .panel,.stage,.operations,.process{background:var(--panel);border:1px solid var(--line);border-radius:9px;min-width:0}
+  .panel{padding:15px 13px}
+  .section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 1px 13px;margin-bottom:9px;border-bottom:1px solid var(--line)}
+  .section-head h2{margin:0;font-size:13px;letter-spacing:.05em}
+  .section-head span{color:#7795ac;font:10px var(--mono)}
+  .component-list{display:grid;gap:6px}
+  .component{display:grid;grid-template-columns:32px 1fr auto;gap:9px;align-items:center;text-align:left;width:100%;padding:8px 7px;border:1px solid transparent;background:transparent;border-radius:5px}
+  .component:hover{background:#13263a}.component[aria-pressed="true"]{background:#102b3d;border-color:#2b6b85;box-shadow:inset 2px 0 var(--cyan)}
+  .component .num{display:grid;place-items:center;height:30px;border:1px solid #2a4257;color:#8eafc7;font:11px var(--mono);border-radius:4px;background:#0d1c2b}
+  .component[aria-pressed="true"] .num{color:var(--cyan);border-color:#327d94;background:#15384a}
+  .component b{display:block;font-size:12px;font-weight:600}.component small{display:block;color:#8ca3b9;font:9px var(--mono);letter-spacing:.025em;margin-top:3px}
+  .component .arrow{color:#70b4ca}
+  .aside-note{color:var(--muted);font-size:11px;border-top:1px solid var(--line);margin:14px 0 0;padding:12px 1px 0}
+  .stage{position:relative;height:clamp(490px,59vh,680px);overflow:hidden;background:radial-gradient(ellipse at 53% 48%,#153149,#080f1c 76%);isolation:isolate}
+  #viewport,#viewport canvas,#annotations{position:absolute;inset:0;width:100%;height:100%}
+  #viewport canvas{display:block;touch-action:none;cursor:grab}
+  #viewport canvas:active{cursor:grabbing}
+  #annotations{pointer-events:none;overflow:hidden}
+  .stage-head,.stage-foot{position:absolute;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+  .stage-head{top:13px}.stage-foot{bottom:12px}
+  .chip{display:inline-flex;gap:7px;align-items:center;padding:5px 8px;border:1px solid #304e65;border-radius:4px;background:#0a1624e8;color:#a6bfd4;font:10px var(--mono);letter-spacing:.06em;white-space:nowrap}
+  .chip .dot{width:5px;height:5px}
+  .legend{display:flex;gap:11px;color:#a5b9cc;font-size:10px}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .legend i{width:6px;height:6px;border-radius:1px;background:var(--cyan);box-shadow:0 0 8px #30d5fc88}
+  .legend span:last-child i{background:#ff8950;box-shadow:0 0 8px #f60}
+  .corner{width:12px;height:12px;border:1px solid #55a7c5;position:absolute;pointer-events:none;opacity:.65}
+  .tl{top:5px;left:5px;border-right:0;border-bottom:0}.br{bottom:5px;right:5px;border-top:0;border-left:0}
+  .annotation{position:absolute;top:0;left:0;pointer-events:auto;white-space:nowrap;border:1px solid #42677e;background:#0c1b2cee;color:#c2d6e7;border-radius:3px;padding:3px 6px;font-size:10px;line-height:1.4}
+  .annotation span{color:#7dc7db;font:9px var(--mono);margin-right:4px}.annotation:hover,.annotation.active{color:#edfcff;background:#123849;border-color:#6adcf2;box-shadow:0 0 14px #45cdf647}.annotation.active{z-index:2}
+  .leader,.pin{position:absolute;left:0;top:0;pointer-events:none}.leader{height:1px;background:#5388a1;transform-origin:left center}.pin{width:5px;height:5px;border:1px solid #7ebcd5;background:#10283c;border-radius:50%}.leader.active{background:#70e4ff;box-shadow:0 0 6px #5be5ff}.pin.active{border-color:#abf3ff;background:#54ddff;box-shadow:0 0 9px #40d5ff}
+  #load-message{position:absolute;inset:0;display:grid;place-content:center;padding:28px;text-align:center;color:#c4d9ea;background:#0a1625}.ready #load-message{display:none}
+  .detail-code{color:var(--cyan);font:11px var(--mono);letter-spacing:.13em;margin-top:14px}
+  .detail h3{font-size:23px;margin:5px 0 7px;line-height:1.25}
+  .detail p{color:#aebfd0;font-size:12px;margin:0 0 16px;min-height:56px}
+  .detail h4{margin:0;color:#b1c5d7;font-size:11px;font-weight:600}
+  .detail dl{margin:5px 0 13px}
+  .detail dl div{display:flex;justify-content:space-between;gap:8px;align-items:baseline;border-bottom:1px solid #1a2c3f;padding:8px 0;font-size:12px}
+  .detail dt{color:#94aabf}.detail dd{margin:0;text-align:right;color:#e2f6ff}
+  .internals{background:#0c1c2b;border:1px solid #243c50;border-radius:5px;padding:9px 10px}
+  .internals ul{padding:0;margin:7px 0 0;list-style:none;display:grid;gap:4px;font-size:11px;color:#b9cdde}
+  .internals li::before{content:"";display:inline-block;width:4px;height:4px;margin:0 7px 2px 0;background:#55c7e2}
+  .detail .aside-note{min-height:0;margin:9px 0 0;padding:0;border:0;color:#7892a8;font-size:10px}
+  .operations{margin-top:12px;padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .operations h2{font-size:12px;margin:0 8px 0 2px;white-space:nowrap}
+  .action{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #2c4054;border-radius:5px;background:#101d2d;padding:7px 11px;font-size:12px;white-space:nowrap;min-height:34px}
+  .action span{color:#8bc8db;font:15px var(--mono);line-height:1}
+  .action:hover:not(:disabled){background:#1d3449;border-color:#609fb3}
+  .action.primary{background:#69e3fa;color:#07141b;border-color:#8ceeff;font-weight:700}.action.primary span{color:#134351}.action.primary:hover:not(:disabled){background:#9aedff}
+  .action.warm{background:#321f20;border-color:#744739;color:#ffc7a6}.action.warm span{color:#ffab79}.action.warm:hover:not(:disabled){background:#492822;border-color:#c47550}
+  .spacer{flex:1}.action-state{font-size:11px;color:#9cb5c9}
+  .process{margin-top:12px;padding:11px 13px 12px}
+  .process-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:8px}
+  .process-header h2{font-size:12px;margin:0;white-space:nowrap}.process-header p{font-size:11px;color:#9fb4c7;margin:0;text-align:right}.process-header output{color:#a4d8e7;font:11px var(--mono);margin-left:auto}
+  .process-track{height:2px;background:#22364a;border-radius:5px;overflow:hidden}.process-track div{height:100%;background:linear-gradient(90deg,#55d6f9,#ff9758);width:0%}
+  .steps{display:grid;grid-template-columns:repeat(6,1fr);list-style:none;margin:8px 0 0;padding:0;gap:5px}
+  .steps li{color:#859eb6;font-size:11px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+  .steps li span{color:#7394ad;font:9px var(--mono)}.steps li.now{color:#ffc299}.steps li.now span{color:#ffa66e}.steps li.done,.steps li.done span{color:#74dbed}
+  @media(max-width:1120px){.shell{padding-inline:16px}.dashboard{grid-template-columns:165px minmax(0,1fr) 224px}.panel{padding-inline:9px}.component{gap:5px}.component small{font-size:8px}.legend{gap:6px}}
+  @media(max-width:880px){.dashboard{grid-template-columns:155px minmax(0,1fr)}.stage{height:510px}.detail{grid-column:1/-1}.detail dl{display:grid;grid-template-columns:repeat(3,1fr);gap:0 12px}.detail p{min-height:0}.internals ul{display:flex;flex-wrap:wrap;gap:6px 16px}}
+  @media(max-width:580px){.shell{padding-inline:10px}.top{height:63px}.intro{display:block;padding:16px 0 11px}.help{text-align:left;margin-top:6px}.dashboard{display:flex;flex-direction:column;gap:8px}.stage{order:-1;height:410px}.component-list{grid-template-columns:repeat(2,1fr)}.panel{padding:10px}.detail dl{grid-template-columns:repeat(2,1fr)}.status{font-size:11px;padding-inline:8px}.stage-head,.stage-foot{left:10px;right:10px}.operations{gap:6px}.operations h2,.action-state{width:100%}.spacer{display:none}.action{padding-inline:8px}.steps{grid-template-columns:repeat(3,1fr);gap:7px}.process-header{flex-wrap:wrap;gap:5px}.process-header p{width:100%;text-align:left}.legend{font-size:9px}}
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}
+</script>
+</head>
+<body>
+<main class="shell">
+  <header class="top">
+    <div class="brand"><div class="brand-icon" aria-hidden="true">▥</div><div><strong>钢铁工厂</strong><small class="mono">IRONWORKS / 3D CONTROL</small></div></div>
+    <div class="status" id="status" role="status"><span class="dot"></span><span id="status-text">系统载入中</span></div>
+  </header>
+  <section class="intro" aria-labelledby="title">
+    <div><div class="eyebrow">INTEGRATED STEELWORKS</div><h1 id="title">钢厂三维控制台</h1></div>
+    <p class="help">拖动旋转 · 滚轮缩放 · 右键平移 · 点击模型拆解</p>
+  </section>
+  <div class="dashboard">
+    <aside class="panel" aria-labelledby="components-title">
+      <header class="section-head"><h2 id="components-title">设备清单</h2><span>07 UNITS</span></header>
+      <div id="component-list" class="component-list"></div>
+      <p class="aside-note">点击设备或悬浮标签，可查看内部组件。</p>
+    </aside>
+    <section class="stage" id="stage" aria-label="可交互钢厂三维模型">
+      <div id="viewport"></div><div id="annotations"></div>
+      <div class="corner tl"></div><div class="corner br"></div>
+      <div class="stage-head"><div class="chip"><span class="dot"></span> 三维总览</div><div class="chip" id="view-mode">ASSEMBLED</div></div>
+      <div class="stage-foot"><div class="chip">工厂 01 / 工艺示意</div><div class="legend"><span><i></i>选中设备</span><span><i></i>高温熔体</span></div></div>
+      <div id="load-message" role="status">正在从 CDN 加载三维引擎…</div>
+    </section>
+    <aside class="panel detail" aria-labelledby="details-title">
+      <header class="section-head"><h2 id="details-title">设备详情</h2><span>INSPECTOR</span></header>
+      <div class="detail-code" id="detail-code"></div><h3 id="detail-title"></h3><p id="detail-description"></p>
+      <h4>技术参数</h4><dl id="detail-specs"></dl>
+      <div class="internals"><h4>内部结构</h4><ul id="detail-parts"></ul></div>
+      <p class="aside-note">参数用于工艺演示，设备尺寸为示意。</p>
+    </aside>
+  </div>
+  <section class="operations" aria-labelledby="operations-title">
+    <h2 id="operations-title">设备操作</h2>
+    <button class="action primary" id="explode" disabled><span aria-hidden="true">⤢</span>完整拆解</button>
+    <button class="action" id="assemble" disabled><span aria-hidden="true">⤡</span>重新组装</button>
+    <button class="action warm" id="ignite" disabled><span aria-hidden="true">◈</span>点火 · 模拟炼钢</button>
+    <button class="action" id="stop" disabled><span aria-hidden="true">■</span>关机</button>
+    <button class="action" id="reset" disabled><span aria-hidden="true">↺</span>复位视角</button>
+    <div class="spacer"></div><output id="action-state" class="action-state">设备已组装</output>
+  </section>
+  <section class="process" aria-labelledby="process-title">
+    <header class="process-header"><h2 id="process-title">炼钢工艺流程</h2><output id="percent">00%</output><p id="process-note" role="status">点击点火开始演示</p></header>
+    <div class="process-track" id="process-track" role="progressbar" aria-label="炼钢进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
+    <ol class="steps" id="steps"></ol>
+  </section>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const equipment = [
+  {id:'RM', name:'原料料场', en:'ORE YARD', pos:[-40,10], height:9, label:[-37,37], split:3,
+    desc:'接收、储存和配比铁矿石及辅料，经料仓和封闭皮带送往烧结。', specs:[['处理对象','铁矿粉、熔剂'],['料仓数量','3 座'],['输送方式','密闭皮带']],
+    parts:['受料斗与筛板','配料仓与下料门','皮带与托辊']},
+  {id:'SP', name:'烧结车间', en:'SINTER PLANT', pos:[-37,-21], height:12, label:[-57,-30], split:3,
+    desc:'将矿粉与返矿、熔剂混匀，在点火和抽风条件下烧结，制成适于入炉的块状炉料。', specs:[['产品','烧结矿'],['点火方式','燃气点火'],['冷却方式','鼓风冷却']],
+    parts:['点火罩与台车','烧结床与篦条','抽风箱与烟道']},
+  {id:'BF', name:'高炉炼铁', en:'BLAST FURNACE', pos:[-7,-12], height:34, label:[-38,-22], split:5,
+    desc:'炉料自炉顶加入，热风从炉底送入。焦炭参与还原和供热，熔融铁水在炉缸汇集，经出铁口送往转炉。', specs:[['有效容积','3,200 m³'],['炉料','烧结矿、球团、焦炭'],['主要产物','铁水、炉渣']],
+    parts:['炉顶布料装置','炉身钢壳与耐火衬里','炉腹风口与环形热风管','炉缸与出铁口']},
+  {id:'BOF', name:'顶吹转炉', en:'OXYGEN CONVERTER', pos:[16,3], height:20, label:[61,2], split:4,
+    desc:'顶吹氧枪向铁水供氧，氧化碳和其他杂质。炉渣吸收部分杂质，脱碳后的钢水经出钢口流入钢包。', specs:[['公称容量','180 t'],['冶炼方式','顶吹氧气'],['装料','铁水、废钢']],
+    parts:['氧枪与烟罩','炉壳、耐火炉衬','耳轴与倾动机构','钢包与出钢槽']},
+  {id:'CC', name:'连续铸钢', en:'CONTINUOUS CASTER', pos:[35,14], height:13, label:[44,30], split:3,
+    desc:'钢水经中间包进入水冷结晶器，凝成带壳铸坯，再由二次冷却和拉矫装置连续引出。', specs:[['板坯断面','230 × 1,500 mm'],['结晶器','水冷铜模'],['产品','板坯']],
+    parts:['钢包与中间包','结晶器与二冷段','导向、拉矫与输送辊']},
+  {id:'RMF', name:'热轧产线', en:'HOT ROLLING MILL', pos:[12,30], height:11, label:[-27,34], split:3,
+    desc:'热钢坯经辊道送入机架，多道次压下后形成钢带，由输出辊道送往精整。', specs:[['轧机机架','4 架'],['成形方式','多道次热轧'],['产品','热轧钢带']],
+    parts:['入口辊道','轧机机架与工作辊','精整输送辊道']},
+  {id:'HB', name:'热风炉组', en:'HOT BLAST STOVES', pos:[25,-25], height:25, label:[65,-33], split:4,
+    desc:'燃烧和送风周期交替运行，蓄热格子砖将热量传给鼓风，经热风主管向高炉风口送风。', specs:[['炉组配置','3 座'],['工况','蓄热 / 送风交替'],['换热介质','蓄热格子砖']],
+    parts:['热风炉钢壳与拱顶','格子砖蓄热体','热风主管与阀组']}
+];
+const phases = [
+  ['原料输送','矿粉与辅料从料场送入烧结车间。',0,'ore'],
+  ['烧结点火','点火罩加热混合料，烧结矿经冷却后送往高炉。',1,'ore'],
+  ['高炉炼铁','炉料在高炉内还原熔融，铁水由出铁口流向转炉。',2,'hot'],
+  ['转炉炼钢','氧枪吹氧脱碳，钢水出炉后送至连铸机。',3,'hot'],
+  ['连续铸造','钢水进入结晶器并凝固，铸坯沿导辊进入轧线。',4,'hot'],
+  ['热轧成材','热钢坯经多道次轧制，钢带沿输出辊道送出。',5,'solid']
+];
+let selected = 2;
+const componentButtons = equipment.map((unit,i) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'component';
+  button.innerHTML = '<span class="num">'+String(i+1).padStart(2,'0')+'</span><span><b>'+unit.name+'</b><small>'+unit.en+'</small></span><span class="arrow" aria-hidden="true">›</span>';
+  button.disabled = true;
+  $('component-list').append(button);
+  return button;
+});
+const stepNodes = phases.map(([name],i) => {
+  const li = document.createElement('li');
+  li.innerHTML = '<span>0'+(i+1)+'</span>'+name;
+  $('steps').append(li);
+  return li;
+});
+function showDetails(index) {
+  selected = index;
+  const unit = equipment[index];
+  $('detail-code').textContent = unit.id+' / '+unit.en;
+  $('detail-title').textContent = unit.name;
+  $('detail-description').textContent = unit.desc;
+  $('detail-specs').replaceChildren(...unit.specs.map(([name,value]) => {
+    const div = document.createElement('div');
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = name;
+    dd.textContent = value;
+    div.append(dt,dd);
+    return div;
+  }));
+  $('detail-parts').replaceChildren(...unit.parts.map(part => {
+    const li = document.createElement('li');
+    li.textContent = part;
+    return li;
+  }));
+  componentButtons.forEach((button,i) => button.setAttribute('aria-pressed',String(i===index)));
+}
+showDetails(selected);
+
+try {
+  const [THREE,{OrbitControls}] = await Promise.all([import('three'),import('three/addons/controls/OrbitControls.js')]);
+  createFactory(THREE,OrbitControls);
+} catch (error) {
+  $('status-text').textContent = '三维引擎不可用';
+  $('load-message').textContent = '三维视图加载失败。请检查 CDN 网络连接和浏览器的 WebGL 支持，然后刷新页面。';
+  console.error(error);
+}
+
+function createFactory(T,OrbitControls) {
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scene = new T.Scene();
+  scene.fog = new T.FogExp2(0x0a1525,.0023);
+  const view = $('viewport');
+  const renderer = new T.WebGLRenderer({antialias:true, alpha:true, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.24;
+  renderer.setClearColor(0x0b1627,0);
+  view.append(renderer.domElement);
+  const camera = new T.OrthographicCamera(-70,70,52,-52,.1,500);
+  const overviewPosition = new T.Vector3(72,69,109);
+  const overviewTarget = new T.Vector3(0,6,0);
+  camera.position.copy(overviewPosition);
+  const controls = new OrbitControls(camera,renderer.domElement);
+  controls.target.copy(overviewTarget);
+  controls.enableDamping = true;
+  controls.dampingFactor = .1;
+  controls.minZoom = .58;
+  controls.maxZoom = 3.3;
+  controls.maxPolarAngle = Math.PI * .49;
+  controls.minPolarAngle = .18;
+  controls.update();
+  let resetFrom = null;
+  function resize() {
+    const width = Math.max(1,view.clientWidth);
+    const height = Math.max(1,view.clientHeight);
+    const aspect = width/height;
+    const halfHeight = Math.max(43,69/aspect);
+    camera.left = -halfHeight*aspect;
+    camera.right = halfHeight*aspect;
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width,height,false);
+  }
+  new ResizeObserver(resize).observe(view);
+  resize();
+  scene.add(new T.HemisphereLight(0xc9e8ff,0x415268,2.3));
+  const sun = new T.DirectionalLight(0xe7f5ff,3.45);
+  sun.position.set(-33,80,43);
+  scene.add(sun);
+  const rim = new T.DirectionalLight(0x52bbff,2.3);
+  rim.position.set(32,34,-42);
+  scene.add(rim);
+
+  const standard = (color,metalness=.35,roughness=.43) => new T.MeshStandardMaterial({color,metalness,roughness});
+  const glow = (color,strength=1.5) => new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:strength,roughness:.36});
+  const m = {
+    deck:standard(0x263849,.12,.86), tile:standard(0x344556,.18,.83), road:standard(0x162534,.12,.88),
+    edge:standard(0x435a70), base:standard(0x28384b), dark:standard(0x26384a), wall:standard(0x657b8f),
+    steel:standard(0xa2b6c8,.48,.37), bright:standard(0xc3d3dd,.46,.31), rib:standard(0x798c9e,.5,.42),
+    copper:standard(0xa7775f,.47,.48), refractory:standard(0xaa765c,.14,.78), carbon:standard(0x3d3b40,.15,.92),
+    ore:standard(0x9c6756,.15,.91), hazard:standard(0xb19453,.24,.65), glass:standard(0x20516a,.37,.31),
+    cyan:glow(0x3ed7fa,1.18), ice:glow(0xa5efff,1.05), dim:glow(0x227ba0,.54)
+  };
+  const geometry = new Map();
+  function mesh(key,build,parent,mat,x,y,z) {
+    if (!geometry.has(key)) geometry.set(key,build());
+    const object = new T.Mesh(geometry.get(key),mat);
+    object.position.set(x,y,z);
+    parent.add(object);
+    return object;
+  }
+  function group(parent,x=0,y=0,z=0) {
+    const result = new T.Group();
+    result.position.set(x,y,z);
+    parent.add(result);
+    return result;
+  }
+  function box(p,w,h,d,x,y,z,mat=m.steel) {
+    return mesh('b/'+[w,h,d],()=>new T.BoxGeometry(w,h,d),p,mat,x,y,z);
+  }
+  function cyl(p,rt,rb,h,x,y,z,mat=m.steel,n=24,open=false) {
+    return mesh('c/'+[rt,rb,h,n,open],()=>new T.CylinderGeometry(rt,rb,h,n,1,open),p,mat,x,y,z);
+  }
+  function ring(p,r,t,x,y,z,mat=m.rib) {
+    const object = mesh('r/'+[r,t],()=>new T.TorusGeometry(r,t,8,40),p,mat,x,y,z);
+    object.rotation.x = Math.PI/2;
+    return object;
+  }
+  const yAxis = new T.Vector3(0,1,0);
+  function bar(p,a,b,r,mat=m.rib,n=8) {
+    const start = new T.Vector3(...a);
+    const delta = new T.Vector3(...b).sub(start);
+    const middle = start.addScaledVector(delta,.5);
+    const object = cyl(p,r,r,delta.length(),...middle.toArray(),mat,n);
+    object.quaternion.setFromUnitVectors(yAxis,delta.normalize());
+    return object;
+  }
+  function curve(points,bend=.5) {
+    return new T.CatmullRomCurve3(points.map(point => new T.Vector3(...point)),false,'catmullrom',bend);
+  }
+  function pipe(p,points,r,mat=m.rib) {
+    const object = new T.Mesh(new T.TubeGeometry(curve(points,.2),Math.max(14,points.length*6),r,8,false),mat);
+    p.add(object);
+    return object;
+  }
+  function shell(p,profile,mat=m.steel,openFraction=1,start=0) {
+    const object = new T.Mesh(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40,start,Math.PI*2*openFraction),mat);
+    p.add(object);
+    return object;
+  }
+  function rail(p,x,z,y,w,d) {
+    for (const side of [-1,1]) {
+      box(p,w,.09,.09,x,y+.9,z+side*d/2,m.hazard);
+      box(p,.09,.09,d,x+side*w/2,y+.9,z,m.hazard);
+      for (let j=-2;j<=2;j++) {
+        box(p,.09,.92,.09,x+w*j/4,y+.46,z+side*d/2,m.hazard);
+      }
+    }
+  }
+  function grate(p,x,y,z,w,d,material=m.rib) {
+    for (let j=-4;j<=4;j++) box(p,w,.13,.11,x,y,z+j*d/9,material);
+    box(p,.16,.18,d,x-w/2,y,z,m.dark);
+    box(p,.16,.18,d,x+w/2,y,z,m.dark);
+  }
+  function fan(p,x,y,z,r) {
+    const housing = group(p,x,y,z);
+    const face = cyl(housing,r,r,.44,0,0,0,m.dark);
+    face.rotation.x = Math.PI/2;
+    const rim = ring(housing,r*.91,.1,0,0,.25,m.steel);
+    rim.rotation.x = 0;
+    for (let i=0;i<5;i++) {
+      const blade = box(housing,r*.24,r*.76,.1,0,0,.27,m.rib);
+      const a = i*Math.PI*2/5;
+      blade.position.set(-Math.sin(a)*r*.42,Math.cos(a)*r*.42,.27);
+      blade.rotation.z = a+.4;
+    }
+    box(housing,r*.33,r*.33,.12,0,0,.36,m.cyan);
+  }
+  function rollers(p,length,width,y,z=0) {
+    box(p,length,.4,width+.52,0,y-.34,z,m.dark);
+    for (let i=-length/2+.5;i<length/2;i+=.82) {
+      bar(p,[i,y,z-width/2],[i,y,z+width/2],.19,m.bright,12);
+    }
+    for (const side of [-1,1]) {
+      box(p,length,.46,.32,0,y-.02,z+side*(width/2+.27),m.rib);
+      box(p,length,.07,.08,0,y+.24,z+side*(width/2+.27),m.dim);
+    }
+  }
+
+  const site = group(scene);
+  const grid = new T.GridHelper(440,88,0x274357,0x20394e);
+  grid.position.y = -2.85;
+  grid.material.transparent = true;
+  grid.material.opacity = .33;
+  scene.add(grid);
+  box(site,112,2.2,78,0,-1.51,0,m.base);
+  box(site,111.6,.46,77.6,0,-.23,0,m.deck);
+  const pad = (x,z,w,d) => box(site,w,.13,d,x,.055,z,m.tile);
+  [[-39,10,24,24],[-36,-21,26,23],[-7,-13,22,27],[16,3,18,23],[35,15,22,20],[12,30,29,14],[25,-25,27,22]].forEach(layout=>pad(...layout));
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = shadowCanvas.height = 64;
+  const shadowContext = shadowCanvas.getContext('2d');
+  const shadowFade = shadowContext.createRadialGradient(32,32,6,32,32,32);
+  shadowFade.addColorStop(0,'rgba(3,8,17,.8)');
+  shadowFade.addColorStop(.5,'rgba(3,8,17,.52)');
+  shadowFade.addColorStop(1,'rgba(3,8,17,0)');
+  shadowContext.fillStyle = shadowFade;
+  shadowContext.fillRect(0,0,64,64);
+  const shadowMap = new T.CanvasTexture(shadowCanvas);
+  shadowMap.colorSpace = T.SRGBColorSpace;
+  const shadowMaterial = new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false});
+  const shadowGeometry = new T.PlaneGeometry(1,1);
+  for(const unit of equipment) {
+    const shadow = new T.Mesh(shadowGeometry,shadowMaterial);
+    shadow.rotation.x = -Math.PI/2;
+    shadow.scale.set(unit.id==='BF'?29:26,21,1);
+    shadow.position.set(unit.pos[0]+2,.213,unit.pos[1]-2);
+    site.add(shadow);
+  }
+  for(const side of [-1,1]) {
+    box(site,112,.09,.15,0,.035,side*38.5,m.dim);
+    box(site,.14,.09,77,side*55.5,.035,0,m.dim);
+    for(let x=-52;x<=52;x+=4) box(site,.78,.075,.18,x,.012,side*36.6,m.hazard);
+    for(let z=-34;z<=34;z+=4) box(site,.18,.075,.78,side*53.6,.012,z,m.hazard);
+  }
+  for(let x=-50;x<=50;x+=2) {
+    box(site,1.05,.12,.32,x,-.48,39.04,x%10===0?m.cyan:m.edge);
+  }
+  for(let z=-34;z<=34;z+=3) box(site,.28,.1,1.2,56.05,-.54,z,z%4===0?m.cyan:m.edge);
+  for (const [x,z,w,d] of [[0,19,102,2],[-20,0,3,69],[48,-5,3.1,64],[0,-36,103,1.9]]) {
+    box(site,w,.035,d,x,.13,z,m.road);
+    const length = Math.max(w,d);
+    for(let i=-length/2+1;i<length/2;i+=3) {
+      if(w>d) box(site,1.2,.02,.055,x+i,.154,z,m.edge);
+      else box(site,.055,.02,1.2,x,.154,z+i,m.edge);
+    }
+  }
+  for (const [x,z] of [[-52,-32],[-51,29],[-24,29],[-22,-32],[46,34],[51,25],[51,-31],[0,36],[-17,36],[45,-32]]) {
+    cyl(site,.12,.22,5.4,x,2.7,z,m.rib,10);
+    box(site,1.3,.19,.46,x,5.35,z,m.dark);
+    box(site,1.02,.07,.35,x,5.22,z,m.ice);
+  }
+  function serviceBuilding(x,z,w,d,h) {
+    box(site,w,h,d,x,h/2,z,m.wall);
+    box(site,w+.35,.43,d+.35,x,h,z,m.dark);
+    box(site,w*.5,.08,.13,x,h+.25,z+d*.34,m.cyan);
+    for(let i=-w/2+.7;i<w/2-.3;i+=1.1) {
+      box(site,.49,.42,.1,x+i,h*.71,z+d/2,m.glass);
+      box(site,.1,h*.8,.11,x+i,h*.45,z+d/2+.1,m.rib);
+    }
+  }
+  serviceBuilding(-32,30,11,6,4);
+  serviceBuilding(-9,30,9,7,4.5);
+  serviceBuilding(-4,-32,13,5.4,5.5);
+  serviceBuilding(44,-15,10,9,5.2);
+  serviceBuilding(-48,-5,8,6,4.2);
+  for (const [x,z] of [[-15,7],[1,17],[45,29],[-44,29],[-12,-31]]) {
+    box(site,2,.56,1.3,x,.32,z,m.hazard);
+    box(site,1.12,.43,1.12,x+.34,.8,z,m.dark);
+    for (const offset of [-.66,.66]) {
+      bar(site,[x+offset,.27,z-.72],[x+offset,.27,z+.72],.22,m.carbon);
+    }
+  }
+  const transfer = group(site);
+  for(const [x,z,h] of [[-46,-3,5],[-39,-3,5],[-20,-19,7],[8,-25,6],[32,-12,6],[44,-12,6]]) {
+    for(const dx of [-.65,.65]) box(transfer,.21,h,.25,x+dx,h/2,z,m.rib);
+    box(transfer,1.8,.24,.39,x,h,z,m.steel);
+  }
+  pipe(transfer,[[27,7,-25],[19,7,-25],[4,7,-23],[-1,7,-18],[-2,7,-13]],.63,m.rib);
+  pipe(transfer,[[25,6.5,-24],[37,6.5,-24],[44,6.5,-20],[44,6.5,-12],[44,4,-8]],.37,m.steel);
+  pipe(transfer,[[-45,4.8,4],[-45,5,-3],[-40,5,-9],[-37,6,-14]],.56,m.dark);
+  pipe(transfer,[[-33,7,-22],[-25,7,-22],[-18,8,-19],[-13,12,-16]],.47,m.rib);
+  for (let i=0;i<10;i++) {
+    const z = -17+i*2.5;
+    box(site,2.9,.15,.15,7,.18,z,m.rib);
+    box(site,.17,.11,.95,6,.14,z,m.dark);
+    box(site,.17,.11,.95,8,.14,z,m.dark);
+  }
+
+  const equipmentRoot = group(scene);
+  const focusMaterials = [
+    new T.LineBasicMaterial({color:0x66e9ff,transparent:true,opacity:.38,depthWrite:false}),
+    new T.LineBasicMaterial({color:0xaff5ff,transparent:true,opacity:.68,depthWrite:false})
+  ];
+  function outline(unit,object,bright=false) {
+    const wire = new T.LineSegments(new T.EdgesGeometry(object.geometry,24),focusMaterials[Number(bright)]);
+    object.add(wire);
+    unit.outlines.push(wire);
+    wire.visible = false;
+  }
+  function bay(unit,w,d) {
+    const b = unit.root;
+    box(b,w,.42,d,0,.31,0,m.base);
+    box(b,w+.15,.075,.12,0,.55,d/2,m.dim);
+    box(b,.12,.075,d, w/2,.55,0,m.dim);
+    for(const x of [-w/2+.5,w/2-.5]) for(const z of [-d/2+.5,d/2-.5]) {
+      box(b,.66,.19,.66,x,.59,z,m.hazard);
+    }
+  }
+  function piece(unit,x,y,z,dx,dy,dz) {
+    const object = group(unit.root,x,y,z);
+    unit.pieces.push({object,origin:object.position.clone(),offset:new T.Vector3(dx,dy,dz)});
+    return object;
+  }
+  function barrelRibs(p,r,bottom,top,count=12) {
+    for(let i=0;i<count;i++) {
+      const a = i*2*Math.PI/count;
+      const rib = box(p,.18,top-bottom,.34,Math.cos(a)*r,(bottom+top)/2,Math.sin(a)*r,m.rib);
+      rib.rotation.y = -a;
+    }
+  }
+
+  function oreYard(u) {
+    bay(u,21,16);
+    const lower = piece(u,0,0,0,0,0,0);
+    const hoppers = piece(u,0,0,0,0,4.5,-2);
+    const tower = piece(u,0,0,0,-3,7,0);
+    const cap = piece(u,0,0,0,2,8,1);
+    for(const x of [-6,0,6]) {
+      const pile = cyl(lower,1.1,2.5,1.6,x,1.36,4.4,x===0?m.carbon:m.ore,8);
+      pile.rotation.y = x*.2;
+      for(let j=0;j<6;j++) {
+        cyl(lower,.13,.52,.32,x+Math.sin(j*2.4)*1.48,1.54,4.4+Math.cos(j*2.4)*1.35,m.ore,5);
+      }
+      for (const dx of [-2,2]) for (const dz of [-1.7,1.7]) box(lower,.25,3.6,.26,x+dx,2.1,dz-1.4,m.rib);
+      cyl(hoppers,2.15,.65,1.85,x,3.55,-1.4,m.steel,4);
+      const bin = cyl(hoppers,2.42,2.15,2.25,x,5.54,-1.4,m.wall,4,true);
+      outline(u,bin);
+      cyl(hoppers,2,1.85,.24,x,6.05,-1.4,m.ore,4);
+      grate(hoppers,x,6.8,-1.4,2.85,2.6);
+    }
+    rollers(tower,16,2.4,7.9,-1.4);
+    box(cap,17.6,.37,3.9,0,8.6,-1.4,m.edge);
+    box(cap,16.6,.09,.1,0,8.63,.57,m.cyan);
+  }
+  function sinterPlant(u) {
+    bay(u,23,15);
+    const bed = piece(u,0,0,0,0,0,0);
+    const grates = piece(u,0,0,0,0,3.3,2);
+    const canopy = piece(u,0,0,0,1.5,6.3,-.8);
+    const stack = piece(u,0,0,0,-4,5,-1);
+    box(bed,18,2,8,0,1.55,1,m.dark);
+    for(let x=-7;x<8;x+=2.25) {
+      cyl(bed,.8,.28,1.15,x,2.75,1,m.copper,4);
+      box(bed,.27,4,.32,x,2.5,4.8,m.rib);
+      box(bed,.27,4,.32,x,2.5,-2.8,m.rib);
+      box(grates,1.9,.29,5.8,x,5.1,1,m.ore);
+      grate(grates,x,5.32,1,1.9,5.4,m.steel);
+    }
+    rollers(grates,19,6,4.6,1);
+    const roof = box(canopy,17.5,.6,8.7,0,9,1,m.steel);
+    outline(u,roof,true);
+    box(canopy,18,.46,.39,0,8.62,5.28,m.dark);
+    for(let x=-7.9;x<=8;x+=1.2) {
+      box(canopy,.15,3.4,.14,x,7,5.23,m.rib);
+      box(canopy,.85,.09,.1,x,8.32,5.5,m.cyan);
+    }
+    for(const x of [-7.1,7.1]) {
+      cyl(stack,.66,.88,10.5,x,5.8,-4.8,m.wall);
+      ring(stack,.67,.13,x,10.86,-4.8,m.bright);
+      for(const y of [6,9.6]) ring(stack,.73,.14,x,y,-4.8,m.dark);
+    }
+    pipe(stack,[[-7,5,-4.8],[-6,5,-4.4],[-1,5,-4.4],[0,4.6,-2.3]],.57,m.rib);
+  }
+  function blastFurnace(u) {
+    bay(u,20,23);
+    const foundation = piece(u,0,0,0,0,0,0);
+    const hearth = piece(u,0,0,0,0,3,0);
+    const liner = piece(u,0,0,0,-2.2,7,1);
+    const skin = piece(u,0,0,0,4,9,-1.5);
+    const bell = piece(u,0,0,0,0,10,0);
+    cyl(foundation,6.8,7.6,1.15,0,1.05,0,m.dark);
+    cyl(foundation,6.42,6.42,.28,0,1.73,0,m.steel);
+    for (const x of [-7.6,7.6]) for(const z of [-6.4,6.4]) {
+      box(foundation,.46,14.7,.46,x,7.83,z,m.edge);
+      for(const y of [3.4,8.4,13.9]) {
+        bar(foundation,[x,y-2,z],[x,y+1,-z*.93],.095,m.rib);
+      }
+    }
+    cyl(hearth,5.6,5.32,5.5,0,4.5,0,m.wall);
+    ring(hearth,5.63,.27,0,5.7,0,m.bright);
+    ring(hearth,6.24,.42,0,5.05,0,m.copper);
+    ring(hearth,6.69,.075,0,5.13,0,m.dim);
+    for(let i=0;i<12;i++) {
+      const a=i*Math.PI/6;
+      const x=Math.sin(a),z=Math.cos(a);
+      bar(hearth,[x*5.2,4.4,z*5.2],[x*6.35,5.06,z*6.35],.23,m.steel,12);
+      box(hearth,.32,.24,.32,x*6.52,5.13,z*6.52,m.cyan);
+    }
+    box(hearth,2.3,.4,5.8,1.6,2.32,6.2,m.dark);
+    box(hearth,.8,.14,5.4,1.6,2.57,6.3,m.copper);
+    const liningMat = m.refractory.clone();
+    liningMat.side = T.DoubleSide;
+    const inner = shell(liner,[[4.3,7],[5.16,10.4],[4.73,15.4],[3.42,21.3],[3.14,23.5]],liningMat,.75,.8);
+    outline(u,inner);
+    for(const [r,y] of [[4.35,7.3],[5.12,10.4],[4.85,14.6],[4.2,17.5],[3.4,21.4]]) ring(liner,r,.13,0,y,0,m.copper);
+    const profile = [[5.55,6.8],[6.26,10.2],[5.89,14.4],[4.49,20.4],[3.83,23.2]];
+    const outer = shell(skin,profile,m.steel);
+    outline(u,outer,true);
+    for (const [r,y] of profile) ring(skin,r+.02,.19,0,y,0,m.dark);
+    for(let i=0;i<16;i++) {
+      const a=i*Math.PI/8;
+      for(let j=0;j<profile.length-1;j++) {
+        const [r,y]=profile[j], [s,h]=profile[j+1];
+        bar(skin,[Math.cos(a)*(r+.04),y,Math.sin(a)*(r+.04)],[Math.cos(a)*(s+.04),h,Math.sin(a)*(s+.04)],.095,m.rib);
+      }
+    }
+    for(const [w,y] of [[14,10.2],[12.5,15.5],[9.5,22.8]]) {
+      box(skin,w,.24,2.2,0,y,w*.38,m.dark);
+      rail(skin,0,w*.38,y,w,2.2);
+      box(skin,w*.72,.09,.12,0,y,w*.38+1.12,m.cyan);
+    }
+    const top = cyl(bell,3.45,3.94,2.05,0,24.1,0,m.bright);
+    outline(u,top);
+    cyl(bell,2.65,3.19,2.64,0,26.35,0,m.wall);
+    ring(bell,2.68,.2,0,27.66,0,m.dark);
+    cyl(bell,1.62,1.62,1.15,0,28.25,0,m.dark);
+    ring(bell,1.61,.115,0,28.75,0,m.cyan);
+    box(bell,7.6,.23,9.2,0,23.5,-.2,m.rib);
+    rail(bell,0,-.2,23.6,7.6,9.2);
+    for(const side of [-1,1]) {
+      pipe(bell,[[side*2.5,25.7,-1.1],[side*4.3,28,-1.3],[side*4.4,31.5,-1.4],[side*2.8,33.4,-2.2],[side*.5,33.4,-4.9],[side*.45,28.3,-6.2]],.56,m.wall);
+      for(const y of [28.4,31]) ring(bell,.57,.12,side*4.36,y,-1.42,m.bright);
+    }
+  }
+  function converter(u) {
+    bay(u,17,18);
+    const foundation = piece(u,0,0,0,0,0,0);
+    const vessel = piece(u,0,0,0,-1.2,4.5,-.6);
+    const refractory = piece(u,0,0,0,2.8,8,1.1);
+    const lance = piece(u,0,0,0,0,8.8,-1);
+    for (const x of [-5.7,5.7]) {
+      box(foundation,2.2,6,5.5,x,3.6,0,m.wall);
+      box(foundation,2.75,.52,6.1,x,6.45,0,m.dark);
+      bar(foundation,[x-1.7,7,0],[x+1.7,7,0],.95,m.steel,16);
+      fan(foundation,x,4,2.82,1.55);
+    }
+    box(foundation,11.8,.35,1.4,0,3.1,4.75,m.rib);
+    rail(foundation,0,4.72,3.28,11.8,1.4);
+    const pot = shell(vessel,[[0,2.65],[2.25,2.65],[3.78,3.8],[4.51,6.1],[4.47,10.1],[3.16,12.05],[3.12,12.26]],m.steel);
+    outline(u,pot,true);
+    for (const [r,y] of [[4.36,5.6],[4.51,7.4],[4.48,9.8],[3.13,12.22]]) ring(vessel,r,.22,0,y,0,m.dark);
+    barrelRibs(vessel,4.46,6.2,9.7,14);
+    const bore = shell(refractory,[[0.05,3.5],[2.45,4.1],[3.7,6.3],[3.61,9.95],[2.71,12.1]],Object.assign(m.refractory.clone(),{side:T.DoubleSide}));
+    outline(u,bore);
+    ring(refractory,2.83,.24,0,12.23,0,m.copper);
+    const hood = cyl(lance,2.15,3.45,2.48,0,14,0,m.wall,24,true);
+    outline(u,hood);
+    cyl(lance,.31,.31,7.4,0,14.45,0,m.bright,16);
+    ring(lance,3.37,.13,0,12.82,0,m.cyan);
+    box(lance,7,.57,1,0,18.48,0,m.rib);
+    for(const x of [-6.65,6.65]) {
+      box(foundation,.4,17.7,.56,x,9.35,-3.2,m.edge);
+      bar(lance,[x,18.48,-3.2],[x*.5,18.48,0],.22,m.steel);
+    }
+    pipe(lance,[[0,15,0],[0,17.7,-1.1],[1.7,18.5,-3.3],[4,18.5,-4.4],[6.2,17.2,-4.5]],.6,m.rib);
+  }
+  function casting(u) {
+    bay(u,21,16);
+    const conveyor = piece(u,0,0,0,0,0,0);
+    const mould = piece(u,0,0,0,0,4.5,1.2);
+    const feed = piece(u,0,0,0,-2,6.4,-.8);
+    rollers(conveyor,18,3.8,1.82,1.3);
+    for (const x of [-7,-3,2,7]) for (const z of [-2.8,4.8]) {
+      box(conveyor,.45,4.5,.47,x,2.78,z,m.rib);
+    }
+    box(conveyor,17,.39,7,0,5,1,m.dark);
+    rail(conveyor,0,1,5.18,17,7);
+    const body=box(mould,8.2,2.15,4.3,-2.3,6.26,1,m.wall);
+    outline(u,body,true);
+    box(mould,5.5,.47,2.8,-2.6,7.57,1,m.copper);
+    for(let x=-6.2;x<1.7;x+=.78) box(mould,.19,1.56,.29,x,6.25,3.21,m.bright);
+    pipe(mould,[[-5.4,7.8,1],[-5.4,4,1],[-3.4,2.75,1.15],[.5,2.48,1.3],[4.6,2.45,1.3]],.27,m.copper);
+    cyl(feed,2.49,1.63,3.05,-3.25,10,1,m.steel,20,true);
+    cyl(feed,2.3,2,.26,-3.25,10.95,1,m.refractory);
+    ring(feed,2.46,.16,-3.25,11.5,1,m.dark);
+    box(feed,9.4,.45,1,0,11.78,-2.6,m.rib);
+    for(const x of [-6.3,5.6]) box(conveyor,.38,11,.39,x,6.08,-2.6,m.rib);
+    box(mould,7.7,.08,.09,2.9,5.25,4.49,m.cyan);
+  }
+  function rolling(u) {
+    bay(u,25,13.5);
+    const line = piece(u,0,0,0,0,0,0);
+    const frames = piece(u,0,0,0,0,3.8,-.6);
+    const lids = piece(u,0,0,0,.8,6.7,.5);
+    rollers(line,23,4.3,1.55,0);
+    for(const x of [-6,-2.1,1.8,5.7]) {
+      for(const z of [-2.55,2.55]) {
+        box(frames,1.75,4.95,1.11,x,3.29,z,m.wall);
+        box(frames,1.14,2.74,.15,x,3.05,z+Math.sign(z)*.58,m.steel);
+        box(frames,.69,.12,.12,x,4.83,z+Math.sign(z)*.6,m.cyan);
+      }
+      for(const y of [2.27,3.48]) bar(frames,[x,y,-2.8],[x,y,2.8],.48,m.bright,16);
+      const lid = box(lids,2.17,.91,6.48,x,6.12,0,m.steel);
+      outline(u,lid);
+      box(lids,1.18,.41,2.06,x,6.77,0,m.dark);
+    }
+    box(lids,18,.22,.25,-1.3,6.65,3.12,m.dim);
+    fan(line,9,1.75,3.15,1.07);
+  }
+  function hotBlast(u) {
+    bay(u,22,17);
+    const manifold = piece(u,0,0,0,0,0,0);
+    const brick = piece(u,0,0,0,-1.4,4.7,.4);
+    const casing = piece(u,0,0,0,1.4,7.2,-.7);
+    const domes = piece(u,0,0,0,0,8.5,0);
+    for(const x of [-6.4,0,6.4]) {
+      const z = x===0?-1.3:0;
+      cyl(manifold,2.7,2.8,1.25,x,1.25,z,m.dark);
+      const body = cyl(casing,2.44,2.63,15.3,x,9.38,z,m.wall,24,true);
+      outline(u,body);
+      for(const y of [2.2,5.6,9.05,13.1,16.85]) ring(casing,2.54,.12,x,y,z,m.steel);
+      for (const y of [4.1,8.2,12.3,15.7]) cyl(brick,2.15,2.15,2.2,x,y,z,m.refractory,16);
+      for (let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
+        cyl(brick,.21,.21,.12,x+i*.82,16.85,z+j*.82,m.dark,8);
+      }
+      const dome = shell(domes,[[2.47,16.95],[2.37,18.05],[1.78,19.07],[.83,19.62],[.65,20.5]],m.steel);
+      dome.position.set(x,0,z);
+      ring(domes,.68,.12,x,20.46,z,m.ice);
+      pipe(manifold,[[x,4.5,z],[x,4.5,z+3.2],[x,.95,z+4.3]],.52,m.steel);
+      box(manifold,1.6,.65,1.25,x,2.73,z+4.03,m.dark);
+      box(manifold,.52,.11,.66,x,3.09,z+4.03,m.cyan);
+    }
+    pipe(manifold,[[-9,1.1,5.15],[-7,1.1,5.15],[0,1.1,5.15],[7,1.1,5.15],[9,1.1,5.15]],.59,m.copper);
+  }
+
+  const builders = [oreYard,sinterPlant,blastFurnace,converter,casting,rolling,hotBlast];
+  const annotations = $('annotations');
+  const units = equipment.map((spec,i)=>{
+    const [x,z] = spec.pos;
+    const root = group(equipmentRoot,x,0,z);
+    root.userData.equipment = i;
+    const target = {spec,root,pieces:[],outlines:[],amount:0,goal:0};
+    builders[i](target);
+    const halo = ring(root,i===2?9.7:Math.min(10,6.1+spec.height*.15),.07,0,.26,0,m.cyan);
+    target.halo = halo;
+    const pin = document.createElement('i');
+    const leader = document.createElement('i');
+    const label = document.createElement('button');
+    pin.className = 'pin';
+    leader.className = 'leader';
+    label.type = 'button';
+    label.className = 'annotation';
+    label.innerHTML = '<span>0'+(i+1)+'</span>'+spec.name;
+    label.setAttribute('aria-label','拆解或组装'+spec.name);
+    label.addEventListener('click',()=>toggle(i));
+    annotations.append(leader,pin,label);
+    target.annotation = {pin,leader,label};
+    componentButtons[i].disabled = false;
+    componentButtons[i].addEventListener('click',()=>toggle(i));
+    return target;
+  });
+
+  const durations = [4,5,6,6,5,5];
+  const totalTime = durations.reduce((sum,time)=>sum+time,0);
+  const flowPaths = [
+    [[-46,2,13],[-44,5.3,7],[-45,5.9,-3],[-39,5.9,-9],[-37,6,-18]],
+    [[-43,5.6,-20],[-36,5.6,-20],[-30,6.2,-22],[-24,7.6,-22],[-18,9.1,-19],[-12,18,-15],[-7,28.7,-12]],
+    [[-7,26,-12],[-7,15,-11],[-7,4.1,-8],[-5.4,2.85,-3.2],[2.2,3.1,-1],[10.6,4.2,3],[16,11.6,3]],
+    [[16,18,3],[16,12.3,3],[16,6.2,4.2],[20.8,3.55,7],[26.2,3.8,9.8],[30.2,5.4,13.5],[31.75,11.3,15]],
+    [[31.75,11.4,15],[31.7,8.2,15],[31.2,5.4,15],[32.5,3.1,15.2],[36.6,2.42,15.4],[43,2.25,15.4],[44.5,1.9,23],[32.5,1.8,28],[23,1.78,30]],
+    [[23.5,1.78,30],[18,1.92,30],[12,1.92,30],[6.4,1.92,30],[.5,1.77,30],[-4,1.77,30]]
+  ];
+  const effects = group(scene);
+  const segments = 112;
+  const sides = 8;
+  const flows = flowPaths.map((points,i)=>{
+    const path = curve(points,.28);
+    const color = phases[i][3]==='ore'?0xf2bf70:0xff3212;
+    const hot = phases[i][3]==='hot';
+    let tube = null;
+    let core = null;
+    if (hot) {
+      tube = new T.Mesh(new T.TubeGeometry(path,segments,.39,sides,false),
+        new T.MeshBasicMaterial({color,transparent:true,opacity:.3,blending:T.AdditiveBlending,depthWrite:false}));
+      core = new T.Mesh(new T.TubeGeometry(path,segments,.16,sides,false),glow(0xff3614,2.6));
+      effects.add(tube,core);
+      tube.visible = core.visible = false;
+    }
+    const parcels = [];
+    const material = glow(hot?0xff5222:color,hot?2:.55);
+    const count = hot?32:18;
+    for(let j=0;j<count;j++) {
+      const item = hot
+        ? mesh('flow-droplet',()=>new T.SphereGeometry(.21,7,5),effects,material,0,0,0)
+        : box(effects,i===5?1.5:.55,i===5?.13:.32,i===5?1.5:.52,0,0,0,material);
+      item.visible = false;
+      parcels.push(item);
+    }
+    return {path,tube,core,parcels,hot};
+  });
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = glowCanvas.height = 64;
+  const brush = glowCanvas.getContext('2d');
+  const gradient = brush.createRadialGradient(32,32,0,32,32,32);
+  gradient.addColorStop(0,'rgba(255,255,255,1)');
+  gradient.addColorStop(.19,'rgba(255,241,212,.62)');
+  gradient.addColorStop(.56,'rgba(255,138,61,.16)');
+  gradient.addColorStop(1,'rgba(255,80,12,0)');
+  brush.fillStyle = gradient;
+  brush.fillRect(0,0,64,64);
+  const particleTexture = new T.CanvasTexture(glowCanvas);
+  particleTexture.colorSpace = T.SRGBColorSpace;
+  const hotSprite = new T.Sprite(new T.SpriteMaterial({map:particleTexture,color:0xff6b29,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+  const heatLight = new T.PointLight(0xff410e,0,23,2);
+  effects.add(hotSprite,heatLight);
+  const sparks = new T.BufferGeometry();
+  const sparkCount = 72;
+  const sparkPositions = new Float32Array(sparkCount*3);
+  sparks.setAttribute('position',new T.BufferAttribute(sparkPositions,3).setUsage(T.DynamicDrawUsage));
+  const sparkCloud = new T.Points(sparks,new T.PointsMaterial({
+    color:0xff9f63,map:particleTexture,size:.7,transparent:true,opacity:.9,depthWrite:false,blending:T.AdditiveBlending
+  }));
+  sparkCloud.frustumCulled = false;
+  effects.add(sparkCloud);
+  effects.visible = false;
+  const processPositions = [
+    [-43,5.6,4],[-37,8.15,-18.5],[-5.4,3.1,-4.5],[16,12.5,4.3],[31.75,10.8,15],[5,3,30]
+  ].map(pos=>new T.Vector3(...pos));
+  const flowPosition = new T.Vector3();
+  const tangent = new T.Vector3();
+  let run = null;
+  let phaseIndex = -1;
+  let lastPercent = -1;
+  let hovered = -1;
+
+  function showVisualState() {
+    units.forEach((unit,i)=>{
+      const active = i===selected;
+      unit.halo.visible = active || i===hovered;
+      unit.outlines.forEach(line=>{line.visible=active || i===hovered || unit.goal===1;});
+      unit.annotation.label.classList.toggle('active',active);
+      unit.annotation.label.setAttribute('aria-pressed',String(unit.goal===1));
+      unit.annotation.pin.classList.toggle('active',active);
+      unit.annotation.leader.classList.toggle('active',active);
+      unit.annotation.label.setAttribute('aria-label',(unit.goal===1?'组装':'拆解')+unit.spec.name);
+    });
+    const torn = units.filter(unit=>unit.goal===1).length;
+    $('view-mode').textContent = torn===0?'ASSEMBLED':torn===units.length?'FULL EXPLODED':'EXPLODED / 0'+torn;
+    $('action-state').textContent = torn===0?'设备已组装':torn===units.length?'全部设备已拆解':torn+' 台设备已拆解';
+    $('explode').disabled = torn===units.length;
+    $('assemble').disabled = torn===0;
+  }
+  function toggle(index) {
+    if(run!==null) endRun(false,'模拟已停止，设备进入检视模式');
+    const unit = units[index];
+    unit.goal = 1-unit.goal;
+    showDetails(index);
+    showVisualState();
+  }
+  function setAll(goal) {
+    if(goal && run!==null) endRun(false,'模拟已停止，设备进入检视模式');
+    units.forEach(unit=>{unit.goal=goal;});
+    showVisualState();
+  }
+  function setStatus(message,hot=false) {
+    $('status-text').textContent = message;
+    $('status').classList.toggle('hot',hot);
+  }
+  function updateTimeline(index,percent,note) {
+    if(percent!==lastPercent) {
+      $('percent').textContent = String(percent).padStart(2,'0')+'%';
+      $('progress-fill').style.width = percent+'%';
+      $('process-track').setAttribute('aria-valuenow',String(percent));
+      lastPercent = percent;
+    }
+    if(note) $('process-note').textContent = note;
+    if(index===phaseIndex && !note) return;
+    stepNodes.forEach((step,i)=>{
+      step.classList.toggle('now',i===index);
+      step.classList.toggle('done',i<index);
+      if(i===index) step.setAttribute('aria-current','step');
+      else step.removeAttribute('aria-current');
+    });
+    phaseIndex = index;
+  }
+  function startRun() {
+    setAll(0);
+    run = {start: performance.now(), phase:-1};
+    $('ignite').disabled = true;
+    $('stop').disabled = false;
+    setStatus('设备点火中',true);
+    updateTimeline(-1,0,'设备组装与点火准备');
+  }
+  function endRun(complete,note) {
+    run = null;
+    effects.visible = false;
+    $('ignite').disabled = false;
+    $('stop').disabled = !complete;
+    setStatus(complete?'工艺演示完成':'设备已关机');
+    updateTimeline(complete?phases.length:-1,complete?100:0,note);
+  }
+  function animateProcess(now) {
+    if(run===null) return;
+    const elapsed = (now-run.start)/1000-.88;
+    if(elapsed<0) return;
+    if(elapsed>=totalTime) {
+      endRun(true,'炼钢演示完成 · 热轧钢带出线');
+      return;
+    }
+    let index = 0;
+    let intoPhase = elapsed;
+    while(intoPhase>=durations[index]) intoPhase-=durations[index++];
+    const progress = intoPhase/durations[index];
+    if(run.phase!==index) {
+      const [name,note,equipmentIndex] = phases[index];
+      run.phase = index;
+      setStatus('运行中 · '+name,true);
+      updateTimeline(index,Math.floor(elapsed/totalTime*100),note);
+      showDetails(equipmentIndex);
+      showVisualState();
+      flows.forEach((flow,i)=>{
+        if(flow.tube) flow.tube.visible = flow.core.visible = i===index;
+        if(i!==index) flow.parcels.forEach(item=>{item.visible=false;});
+      });
+    } else {
+      updateTimeline(index,Math.floor(elapsed/totalTime*100));
+    }
+    effects.visible = true;
+    const flow = flows[index];
+    const lead = Math.min(1,progress*1.19);
+    const tail = Math.max(0,lead-(index===4?.47:.53),progress*2.5-1.5);
+    if(flow.hot) {
+      // The segmented stream follows its leading droplets, leaving a short moving tail.
+      const start = Math.floor(tail*segments)*sides*6;
+      const length = Math.max(0,Math.floor((lead-tail)*segments))*sides*6;
+      flow.core.geometry.setDrawRange(start,length);
+      flow.tube.geometry.setDrawRange(start,length);
+    }
+    flow.parcels.forEach((item,j)=>{
+      const t = lead-(j/flow.parcels.length)*.52;
+      item.visible = t>=tail && t<=1;
+      if(!item.visible) return;
+      flow.path.getPointAt(t,flowPosition);
+      item.position.copy(flowPosition);
+      if(flow.hot) {
+        const drift = reducedMotion?.1:Math.sin(now*.009+j*3.41)*.29;
+        item.position.x += drift;
+        item.position.y += .16+drift*.31;
+        item.position.z += Math.cos(j*2.6)*.23;
+        item.scale.setScalar(.77+(j%6)*.16);
+      } else {
+        flow.path.getTangentAt(t,tangent);
+        item.rotation.y = -Math.atan2(tangent.z,tangent.x);
+      }
+    });
+    const heat = processPositions[index];
+    const pulse = reducedMotion?1:1+Math.sin(now*.012)*.12;
+    const intensity = index===0?.15:index===5?.34:1;
+    hotSprite.position.copy(heat);
+    hotSprite.scale.setScalar((index===2?9:6.2)*pulse);
+    hotSprite.material.opacity = intensity*.86;
+    heatLight.position.copy(heat);
+    heatLight.intensity = 235*intensity*pulse;
+    sparkCloud.visible = index>0 && index<5 && !reducedMotion;
+    if(sparkCloud.visible) {
+      for(let j=0;j<sparkCount;j++) {
+        const f = (elapsed*(.41+(j%7)*.058)+j*.618)%1;
+        const angle = j*2.39996;
+        const spread = (j%6+2)*.29;
+        sparkPositions[j*3] = heat.x+Math.cos(angle)*(f+.12)*spread;
+        sparkPositions[j*3+1] = heat.y+f*(3.4-f*2.3)*(1+(j%4)*.19);
+        sparkPositions[j*3+2] = heat.z+Math.sin(angle)*(f+.12)*spread;
+      }
+      sparks.attributes.position.needsUpdate = true;
+    }
+  }
+  $('explode').addEventListener('click',()=>setAll(1));
+  $('assemble').addEventListener('click',()=>setAll(0));
+  $('ignite').addEventListener('click',startRun);
+  $('stop').addEventListener('click',()=>endRun(false,'设备已关机 · 可重新点火'));
+  $('reset').disabled = false;
+  $('reset').addEventListener('click',()=>{
+    resetFrom = {time:performance.now(),position:camera.position.clone(),target:controls.target.clone(),zoom:camera.zoom};
+    // Consume the orbit's remaining inertia before moving back to the saved view.
+    controls.enableDamping = false;
+    controls.update();
+    camera.position.copy(resetFrom.position);
+    controls.target.copy(resetFrom.target);
+    controls.enableDamping = true;
+    controls.update();
+  });
+  controls.addEventListener('start',()=>{resetFrom=null;});
+
+  const ray = new T.Raycaster();
+  const pointer = new T.Vector2();
+  const canvas = renderer.domElement;
+  let press = null;
+  let contacts = new Set();
+  let pointerMoved = false;
+  function hitTest(event) {
+    const bounds = canvas.getBoundingClientRect();
+    pointer.set((event.clientX-bounds.left)/bounds.width*2-1,1-(event.clientY-bounds.top)/bounds.height*2);
+    ray.setFromCamera(pointer,camera);
+    for(const hit of ray.intersectObject(equipmentRoot,true)) {
+      if(!hit.object.isMesh) continue;
+      let node = hit.object;
+      while(node && node!==equipmentRoot) {
+        if(node.userData.equipment!==undefined && hit.object!==units[node.userData.equipment].halo) return node.userData.equipment;
+        node = node.parent;
+      }
+    }
+    return -1;
+  }
+  canvas.addEventListener('pointerdown',event=>{
+    contacts.add(event.pointerId);
+    if(contacts.size>1){press=null;return;}
+    if(event.button===0) press={x:event.clientX,y:event.clientY,id:event.pointerId};
+  });
+  canvas.addEventListener('pointermove',event=>{
+    if(press && Math.hypot(event.clientX-press.x,event.clientY-press.y)>6) press=null;
+    if(event.pointerType==='mouse' && event.buttons===0) pointerMoved = event;
+  });
+  canvas.addEventListener('pointerup',event=>{
+    contacts.delete(event.pointerId);
+    if(press?.id!==event.pointerId) return;
+    press=null;
+    const hit = hitTest(event);
+    if(hit>=0) toggle(hit);
+  });
+  canvas.addEventListener('pointercancel',event=>{contacts.delete(event.pointerId);press=null;});
+  canvas.addEventListener('pointerleave',()=>{
+    pointerMoved=false;
+    hovered=-1;
+    canvas.style.cursor='';
+    showVisualState();
+  });
+
+  const project = new T.Vector3();
+  function projectLabels() {
+    const w=view.clientWidth;
+    const h=view.clientHeight;
+    const parked = [];
+    const order = [units[selected],...units.filter((_,i)=>i!==selected)];
+    for(const unit of order) {
+      const {pin,leader,label} = unit.annotation;
+      const active = unit===units[selected];
+      project.set(unit.root.position.x,unit.spec.height+unit.amount*(unit.spec.split+3),unit.root.position.z).project(camera);
+      const x = (project.x*.5+.5)*w;
+      const y = (.5-project.y*.5)*h;
+      const hidden = project.z>1 || x<4 || x>w-4 || y<3 || y>h-4;
+      label.hidden=pin.hidden=leader.hidden=hidden;
+      if(hidden) continue;
+      const tw=label.offsetWidth;
+      const th=label.offsetHeight;
+      const [offsetX,offsetY] = unit.spec.label;
+      const left = Math.max(7,Math.min(w-tw-7,x+offsetX-tw/2));
+      const top = Math.max(42,Math.min(h-th-37,y+offsetY-th/2));
+      let arranged = false;
+      for(const shift of [0,22,-22,44,-44,66,-66]) {
+        const candidate = top+shift;
+        if(candidate<39 || candidate+th>h-29) continue;
+        if(parked.some(rect=>left<rect.right+5 && left+tw>rect.left-5 && candidate<rect.bottom+4 && candidate+th>rect.top-4)) continue;
+        parked.push({left,right:left+tw,top:candidate,bottom:candidate+th});
+        label.style.transform = 'translate('+left+'px,'+candidate+'px)';
+        const dx = left+tw/2-x;
+        const dy = candidate+th/2-y;
+        pin.style.transform = 'translate('+(x-2.5)+'px,'+(y-2.5)+'px)';
+        leader.style.width = Math.hypot(dx,dy)+'px';
+        leader.style.transform = 'translate('+x+'px,'+y+'px) rotate('+Math.atan2(dy,dx)+'rad)';
+        arranged=true;
+        break;
+      }
+      label.hidden=pin.hidden=leader.hidden=!arranged;
+      label.style.zIndex = active?'3':'1';
+    }
+  }
+
+  let previous = performance.now();
+  function render(now) {
+    const dt = Math.min(.05,(now-previous)/1000);
+    previous = now;
+    if(resetFrom) {
+      const progress = reducedMotion?1:Math.min(1,(now-resetFrom.time)/550);
+      const smooth = progress*progress*(3-2*progress);
+      camera.position.lerpVectors(resetFrom.position,overviewPosition,smooth);
+      controls.target.lerpVectors(resetFrom.target,overviewTarget,smooth);
+      camera.zoom = T.MathUtils.lerp(resetFrom.zoom,1,smooth);
+      camera.updateProjectionMatrix();
+      if(progress===1) resetFrom=null;
+    }
+    controls.update();
+    for(const unit of units) {
+      unit.amount = reducedMotion?unit.goal:T.MathUtils.damp(unit.amount,unit.goal,5.1,dt);
+      if(Math.abs(unit.amount-unit.goal)<.001) unit.amount=unit.goal;
+      for(const part of unit.pieces) part.object.position.copy(part.origin).addScaledVector(part.offset,unit.amount);
+    }
+    if(pointerMoved) {
+      scene.updateMatrixWorld();
+      const next = hitTest(pointerMoved);
+      pointerMoved = false;
+      if(next!==hovered) {
+        hovered = next;
+        canvas.style.cursor = hovered<0?'':'pointer';
+        showVisualState();
+      }
+    }
+    animateProcess(now);
+    renderer.render(scene,camera);
+    projectLabels();
+  }
+  showVisualState();
+  setStatus('系统待机');
+  $('stage').classList.add('ready');
+  $('ignite').disabled = false;
+  renderer.setAnimationLoop(render);
+}
+</script>
+</body>
+</html>

@@ -76,6 +76,32 @@ Playwright 脚本，与最终成品无关。
 - 场景由代码程序化建模（`base.js` / `neighborhood.js` / `streetProps.js` / `cabin*.js` /
   `postOffice*.js` 等），没有外部美术资源依赖
 
+## 沙盒系列（2026-12 增补）
+
+`05-sandbox-collection/` 收录 13 个小型 three.js 沙盒场景，每个都是独立可打开的 `index.html`
+（依赖本地 `vendor/three.min.js`，双击即可运行）：
+
+| 目录 | 场景 |
+|---|---|
+| `kyoto-snow-garden/` | 京都雪庭 |
+| `quidditch-pitch/` | 哈利波特魁地奇球场 |
+| `sydney-jacaranda/` | 悉尼蓝花楹 |
+| `sakura-riverside/` | 樱花河畔 |
+| `sakura-waterside-cabin/` | 樱花水岸小屋 |
+| `jacaranda-station/` | 蓝花楹车站 |
+| `dot-matrix-jacaranda/` | 点阵蓝花楹 |
+| `fluffy-feather-tree/` | 粉绒羽毛树 |
+| `particle-christmas-tree/` | 粒子圣诞树 |
+| `floating-series/` | 漂浮系列（微缩海洋 / 微缩岛屿） |
+| `wind-garden-game-notes/` | 风眠花庭小游戏制作思路 |
+| `otaru-post-office-sandbox/` | 小樽丰川邮局（沙盒版） |
+| `snow-cabin-sandbox/` | 雪夜森林小屋（沙盒版） |
+
+> `03-snow-cabin/`、`04-otaru-post-office/` 是同样题材的另一套更完整的源码实现，两套并存。
+
+`06-dragon-palace/` 是**东海龙宫·精绘版**，含 20 张实机截图与游览说明。
+`07-ironworks/` 是**钢铁工厂 IRONWORKS 3D** 三维控制台。
+
 ## 许可
 
 代码以 MIT 许可发布；three.js 为 MIT（© three.js authors）。
