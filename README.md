@@ -99,7 +99,7 @@ Playwright 脚本，与最终成品无关。
 
 > `03-snow-cabin/`、`04-otaru-post-office/` 是同样题材的另一套更完整的源码实现，两套并存。
 
-`06-dragon-palace/` 是**东海龙宫·精绘版**，含 52 张实机截图与游览说明。
+`06-dragon-palace/` 是**东海龙宫·精绘版**，含实机截图与游览说明。
 `08-zero-point-evacuation/` 是**零点撤离 · 第 07 区**，一个单文件浏览器小游戏，
 附一轮键盘输入问题的修复说明（`fix-notes.md`）。
 
