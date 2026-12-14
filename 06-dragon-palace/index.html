@@ -57,7 +57,7 @@ button{display:flex;align-items:center;justify-content:center;background:none;bo
    <input type="range" id="staffWidth" min="40" max="200" step="1" value="100">
    <button type="button" data-size="staffWidth" data-delta="5">变粗</button></div>
  </section>
- <span class="tips">拖动环视　滚轮缩放　双击移近</span>
+ <span class="tips">拖动环视　滚轮缩放　双击移近<br>点龙巡游　点贝开合　拖珠至龙头戏珠</span>
  <div class="actions" role="group" aria-label="地标操作">
   <button type="button" data-action="d">近看青龙</button>
   <button type="button" data-action="c">移近主殿</button>
@@ -432,12 +432,25 @@ for(let s of [-1,1]){
 }
 roof(2,5.31,-14.8,9.56,6.55,2.37,.82);
 box(2,4.66,-14.8,6.9,.27,.38,wine);
+mode=9;
 for(let i=0;i<10;i++)disk(.37,2.12+.213*i,-14.8,.65+.36*pow(1-i/10,3),.232,i%3?0xb07e32:gold,.1);
 disk(.37,4.3,-14.8,.13,.65,gold);
-orb(3.68,3.13,-14.8,2.28,2.28,1.94,red);
+mode=10;
+// Open-ended lacquered barrel, so the two skins have room to recoil.
+const rim=(i,r,z)=>[3.68+r*cos(T*i/32),3.13+r*sin(T*i/32),-14.8+z];
+const profile=[[-.76,.925],[-.71,.97],[-.38,1.09],[0,1.14],[.38,1.09],[.71,.97],[.76,.925]];
+for(let i=0;i<32;i++)for(let j=1;j<profile.length;j++){
+ let [z,r]=profile[j-1],[w,v]=profile[j];
+ face(mesh,rim(i,r,z),rim(i+1,r,z),rim(i+1,v,w),rim(i,v,w),j===1||j===6?gold:red,.05,.47,10)
+}
 for(let s of [-1,1]){
- beam([3.68,3.13,-14.8],[3.68,3.13,-14.8+s*.76],1.85,0xffcf7b,.14,1.85,'disc');
+ mode=10;
+ for(let i=0;i<32;i++)for(let j=0;j<10;j++){
+  let p=(u,v)=>rim(u,.0925*v,s*.76),k=i+s;
+  face(mesh,p(i,j),p(i,j+1),p(k,j+1),j?p(k,j):null,j===9?0xe09843:0xffcf7b,.12,.53,11,s)
+ }
  for(let i=0;i<16;i++)gem(3.68+.82*cos(i*T/16),3.13+.82*sin(i*T/16),-14.8+s*.78,.12,.12,.12,gold,.25);
+ mode=0;
  beam([3.68+s*.87,1.11,-14.8],[3.68-s*.8,2.46,-14.8],.22,wine);
  lantern(2+s*3.18,4.22,-17.37)
 }
@@ -643,6 +656,7 @@ function toNeck(arr,i,isPoint,isNormal=false){
 }
 for(let i=headStart;i<mesh.length;i+=13){toNeck(mesh,i,true);toNeck(mesh,i+3,false,true)}
 for(let [k,arr] of Object.entries(groups[0]))for(let i=headInstances[k]||0;i<arr.length;i+=19)for(let j=0;j<12;j+=3)toNeck(arr,i+j,j===0);
+const skullEnd=mesh.length,skullCounts=Object.fromEntries(Object.entries(groups[0]).map(([k,v])=>[k,v.length]));
 for(let i of [5.81,8.25]){
  let p=spline(spine,i);
  for(let s of [-1,1]){
@@ -656,6 +670,138 @@ for(let i of [5.81,8.25]){
  }
 }
 mode=0;
+// Bind the dragon to arc-length stations. Keep the entire skull on the last bone.
+const bones=64,poses=new Float32Array(bones*16);
+function arc(points){
+ let samples=[points[0]],ds=[0];
+ for(let i=1;i<=(points.length-1)*24;i++){
+  let p=spline(points,i/24);ds.push(ds.at(-1)+hypot(...sub(p,samples.at(-1))));samples.push(p)
+ }
+ function at(d){
+  let lo=0,hi=ds.length-1;
+  while(hi-lo>1){let mid=(hi+lo)>>1;if(ds[mid]<d)lo=mid;else hi=mid}
+  return lerp(samples[lo],samples[hi],(d-ds[lo])/(ds[hi]-ds[lo]||1))
+ }
+ return {at,len:ds.at(-1)}
+}
+const rest=arc(spine),spacing=rest.len/(bones-1);
+// Round tight turns in world space before measuring the final arc length.
+function fairPath(points){
+ let a=arc(points),n=Math.ceil(a.len/.55);
+ let p=Array.from({length:n+1},(_,i)=>a.at(i*a.len/n));
+ for(let pass=0;pass<10;pass++)p=p.map((v,i)=>i===0||i===n?v:lerp(v,lerp(p[i-1],p[i+1],.5),.52));
+ return arc(p)
+}
+function basis(path,d){
+ let v=unit(sub(path.at(d+.75),path.at(d-.75))),b=unit(cross(v,U));
+ return [v,cross(b,v),b]
+}
+const joints=Array.from({length:bones},(_,i)=>({p:rest.at(i*spacing),axes:basis(rest,i*spacing)}));
+function bindBone(a,i,skull){
+ if(skull)return bones-1;
+ let best=Infinity,k=0;
+ for(let j=0;j<bones;j++){
+  let [x,y,z]=joints[j].p,d=(a[i]-x)**2+(a[i+1]-y)**2+(a[i+2]-z)**2;
+  if(d<best){best=d;k=j}
+ }
+ let q=joints[k];return clamp(k+dot(sub(a.slice(i,i+3),q.p),q.axes[0])/spacing,0,bones-1)
+}
+for(let i=0;i<mesh.length;i+=13)if(mesh[i+11]===5)mesh[i+12]=bindBone(mesh,i,i>=headStart&&i<skullEnd);
+for(let [k,a] of Object.entries(groups[0]))for(let i=0;i<a.length;i+=19)if(a[i+17]===5)a[i+18]=bindBone(a,i,i>=(headInstances[k]||0)&&i<skullCounts[k]);
+let patrol=null,blendFlight=0,previousRoute=-1,play=null;
+const ease5=t=>(t=clamp(t),t*t*t*(10+t*(-15+6*t)));
+function patrolStart(request=-1){
+ if(patrol){if(paused)toggle();return}
+ let id=request>=0?request:previousRoute<0?floor(Math.random()*3):(previousRoute+1+floor(Math.random()*2))%3;
+ if(id!==3)previousRoute=id;
+ // Start at the visible pose. The neck leads into the turn while the tail follows the resting coil.
+ let initial=spine.map(idlePoint),[x,y,z]=initial.at(-1);
+ let entry=fairPath(initial).len;
+ let high=spine.map(([x,y,z],i)=>[x,y+7+3*(1-smooth(i/5)),z-1.55]);
+ let path=[...initial,[x-2.4,y+1.75,z-.4],[x-5.3,14.2,z-2.4]];
+ if(x<1)path.push([x-6.5,15,z-6],[x-2,16,z-9]);
+ if(x>9||z>-3)path.push([2,16,-6]);
+ path.push([-4,16.1,-7.1]);
+ let startCoil=0,endCoil=0;
+ if(id===0){
+  let rise=28.69*heightScale,turns=Math.round(clamp(rise/9,1,5))+.25;
+  let R=3.75+.55*widthScale;
+  path.push([-8.7,14,-4],[-8.4,9.7,.8],[SX-R-.5,5.7,4.3]);
+  startCoil=fairPath(path).len;
+  for(let i=0;i<=turns*32;i++){
+   let t=i/(turns*32),a=PI-T*turns*t,r=R+.17*sin(3*a);
+   path.push([SX+r*cos(a),4.05+(rise-1.35)*t+.21*sin(2*a),SZ+r*sin(a)])
+  }
+  endCoil=fairPath(path).len;
+  let top=rise+2.7;
+  path.push([SX+1,top+.32,SZ+R-.08],[SX+2.45,top+.75,SZ+R-.24],[4,top+1,11],[11,Math.max(13,top*.92),7],[15,Math.max(14,top*.73),-2],[13,Math.max(13,top*.55),-13],[5,14,-20]);
+ }else if(id===1){
+  for(let i=0;i<=36;i++){
+   let a=3.54-i*T/36;
+   path.push([SX+11*cos(a),11.8+1.6*sin(2*a+.7),-3+8.1*sin(a)])
+  }
+ }else if(id===2){
+  path.push([-13,14,-12]);
+  for(let i=0;i<=40;i++){
+   let a=3.4-i*T/40;path.push([21*cos(a),10.4+2.1*sin(3*a),19*sin(a)])
+  }
+ }else{
+  path.push([-10,15,-3],[-12,13,4],[-10,10,10],[-5,9.8,14],[1,13,13],[7,15,10],[12,13,12],[10,10,16],[4,9.7,17],[-3,15,13],[-9,16,11],[-15,14,6],[-18,12,-3],[-15,12,-11])
+ }
+ if(id===3)path.push([-12,11.6,-12]);
+ else if(id===0)path.push([-6,13,-21],[-13,12,-18],[-13,11,-13]);
+ else path.push(...(id===2?[[-24,12,1],[-28,13,-3],[-24,13,-11],[-16,12,-13]]:[[-16,13,-1],[-20,14,-3],[-19,13,-10],[-14,12,-13]]));
+ path.push([-8,11,-12],...high);
+ let curve=fairPath(path),travel=curve.len-entry,speed=[11.9,13,15.6,11.4][id];
+ // Start with forward momentum, then ease to cruising speed and coast into the return.
+ let rampIn=.58,rampOut=1.18,initialSpeed=.42;
+ let duration=travel/speed+.5*((1-initialSpeed)*rampIn+rampOut);
+ let original=here();stopTour();if(!staffPanel.hidden)closeSizePanel(false);
+ paused=false;flight=null;controls();
+ let az=30+360*Math.round((original[3]-30)/360);
+ patrol={id,curve,t:0,duration,entry,speed,rampIn,rampOut,initialSpeed,original,az,follow:true,startCoil,endCoil};
+ notice(['青龙 · 螺旋升天','青龙 · 环游水晶宫','青龙 · 巡游东海','龙戏珠 · 逐珠腾游'][id])
+}
+function swimPath(dt){
+ if(!patrol)return;
+ let f=patrol,{curve,id,entry,speed,rampIn,rampOut,initialSpeed,duration,original,az}=f;
+ let t=f.t=Math.min(f.t+dt,duration),left=duration-t;
+ blendFlight=smooth(t/.29)*ease5(left/2.25);
+ let integral=(u,L)=>u*(u/L)**2*(1-.5*u/L);
+ let run=t<rampIn?initialSpeed*t+(1-initialSpeed)*integral(t,rampIn):t-.5*(1-initialSpeed)*rampIn;
+ let D=left<rampOut?curve.len-speed*integral(left,rampOut):entry+speed*run;
+ let dist=D-rest.len;
+ f.D=D;
+ for(let i=0;i<bones;i++){
+  let j=joints[i],d=dist+i*spacing,p=curve.at(d),ax=basis(curve,d);
+  let flow=smooth(t/.8),wave=sin(d*.57-t*2.65)*.26*flow,roll=.12*sin(d*.3-t*1.62)*flow;
+  p=add(p,add(mul(ax[1],wave),mul(ax[2],.23*flow*cos(d*.5-t*2.1))));
+  let [,up,side]=ax;
+  ax[1]=add(mul(up,cos(roll)),mul(side,sin(roll)));
+  ax[2]=sub(mul(side,cos(roll)),mul(up,sin(roll)));
+  let rot=v=>ax.reduce((sum,b,k)=>add(sum,mul(b,dot(j.axes[k],v))),O);
+  poses.set([...rot(X),0,...rot(U),0,...rot(Z),0,...sub(p,rot(j.p)),1],16*i)
+ }
+ if(f.follow){
+  let v=[0,9,0,az,22,[46,48,55,41][id]];
+  if(id===0){
+   let w=smooth((D-f.startCoil+22)/26)*smooth((f.endCoil+31-D)/26);
+   let mid=curve.at(clamp(D-5,f.startCoil,f.endCoil));
+   let low=1-smooth((D-f.startCoil-3)/26);
+   v=lerp(v,[SX,mid[1]+.45,SZ,az-13-22*low,13+18*low,34+3*low],w)
+  }
+  // A soft tracking offset keeps the dragon visible over the roof on its return.
+  let q=mul(add(add(curve.at(D-13),curve.at(D+1)),mul(curve.at(D-6),2)),.25);
+  let follow=id===0?smooth((D-f.endCoil+1)/24)*smooth((curve.len-D)/20):.42;
+  v=lerp(v,[...q,az,21,id===2?55:43],follow*.78);
+  if(id===3)v=lerp([0,12,5,az-14,13,37],[...q,az-14,13,36],.61);
+  let opening=mix(.98,2.25,smooth((original[5]-14)/30));
+  let view=lerp(original,v,ease5(t/opening)*ease5(left/2.65));
+  view[3]=mix(original[3],v[3],ease5(t/2.25)*ease5(left/2.65));
+  pose(view)
+ }
+ if(t>=duration){patrol=null;blendFlight=0}
+}
 // Reef gardens
 function coral(x,y,z,s,c){
  let a=rand(0,PI),P=(u,v,w=0)=>[x+s*(u*cos(a)-w*sin(a)),y+v*s,z+s*(u*sin(a)+w*cos(a))];
@@ -717,17 +863,27 @@ function garden(x,z,y,s){
 }
 for(let p of [[-8.35,4.64,1.36,1.23],[3.16,3.65,1.13,1.17],[10.86,.96,.89,1.42],[-12.26,4.06,1.28,.89],[-13.45,-5.33,1.07,1.15],[6.12,6.12,.66,.97],[12.7,-9.5,1.24,1.26],[15,7.66,.93,.84],[-15,10.1,.37,.92],[2.71,-11,.46,.86],[6.51,13,.24,.86],[-9.21,-11.43,.71,1.16],[-16.3,3.7,.67,1.19],[-11.6,12,.69,1.09]])garden(...p);
 seed=gemSeed;
+const shells=[];
 function shell(x,y,z,a,s){
- let p=(u,v,w)=>[x+s*(u*cos(a)+w*sin(a)),y+v*s,z+s*(-u*sin(a)+w*cos(a))];
+ base=shells.length;
+ const p=(u,v,w)=>[x+s*(u*cos(a)+w*sin(a)),y+v*s,z+s*(-u*sin(a)+w*cos(a))];
+ // Fifteen rounded flutes share a scalloped lip and rotate together at the hinge.
  for(let i=-7;i<=7;i++){
- let b=i*.158,t=cos(b),u=sin(b),c=i%2?0xee82a8:0xffccb6;
- for(let j of [-1,1]){
- let P=(f,h)=>p(u*f*1.84,j===1?h+f*t*1.83:h*.36,f*t*(j===1?-.62:2.24));
- sweep([P(0,0),P(.41,-.19),P(.78,-.14),P(1,.22)],t=>s*(.075+.12*t),c,.2,6,3);
- orb(...P(1,.22),.37*s,.37*s,.37*s,c,.19)
+  let b=i*.158,t=cos(b),u=sin(b),c=i%2?0xee82a8:0xffccb6;
+  for(let j of [-1,1]){
+   mode=j===1?6:7;
+   function P(f){
+    let bowl=Math.sin(PI*f)*t**1.55;
+    let v=.28+(j===1?.81:-.32)*bowl+.065*f+(j===1?.105:-.105)*f;
+    return p(u*f*1.84,v,f*t*2.24)
+   }
+   sweep([P(0),P(.23),P(.45),P(.69),P(.89),P(1)],t=>s*(.075+.12*t),c,.2,6,3);
+   orb(...P(1),.37*s,.37*s,.37*s,c,.19)
+  }
  }
- }
- orb(...p(0,.66,.78),1.35*s,1.35*s,1.35*s,0xf4b9e8,.43,0,.12)
+ let home=p(0,.54,1.03);
+ shells.push({hinge:p(0,.28,0),front:[sin(a),0,cos(a)],s,home,pos:home,closed:false,lid:0});
+ mode=8;orb(...home,.86*s,.86*s,.86*s,0xf4b9e8,.43,0,.12);mode=base=0
 }
 shell(3.97,.41,7.9,.54,1.09);shell(-10,.18,-9.16,-2.2,1);shell(-10.64,.19,8.13,-.5,.88);
 // Dynamic schools, sediment and bubbles
@@ -778,6 +934,11 @@ function step(){
 }
 function moving(){
  dyn=2;groups[2]={};
+ if(play?.trail)play.trail.forEach((p,i)=>{
+  if(i<3)return;
+  let r=.125*(1-i/19);
+  gem(...add(p,[.12*sin(i),.15*cos(i+time*3),0]),r,r,r,i%3?0xffd594:0xffbbe8,.93)
+ });
  for(let {p,v,c,s} of fish){
  let a=atan2(-v[2],v[0]),b=atan2(v[1],hypot(v[0],v[2])),l=unit(v),tail=sub(p,mul(l,.39*s));
  shape('gem',...p,s*.78,s*.405,s*.24,c,.42,a,.31,0,b);
@@ -835,7 +996,7 @@ function buffers(vertical){
  let w=vertical?270:480,h=vertical?480:270;
  cv.width=w*4;cv.height=h*4;
  if(sharp){w*=2;h*=2}
- gb=target(w*2,h*2,2,true);lit=target(w*2,h*2);
+ gb=target(w*2,h*2,3,true);gb.tex.push(gb.tex.splice(2,1)[0]);lit=target(w*2,h*2);
  small=[0,1].map(()=>target(w,h,1,false,true));wide=[0,1].map(()=>target(w/3,h/3,1,false,true));
  pixel=target(w,h);final=target(w,h)
 }
@@ -881,14 +1042,49 @@ layout(location=7)in vec3 c;
 layout(location=8)in vec4 tint;
 layout(location=9)in vec3 prop;
 out vec3 normal;out vec4 paint;out float rough;
-uniform float shadowPass;
+uniform float shadowPass,patrolBlend,omit;
+uniform vec3 percussion;
+uniform mat4 joints[64];
+uniform vec4 hinge[3],fronts[3];
+uniform vec3 shifts[3];
+flat out float item;
 void main(){
  vec3 p=offset+mat3(a,b,c)*pos;
  normal=normalize(mat3(a/dot(a,a),b/dot(b,b),c/dot(c,c))*nor);
  paint=vec4(color.rgb*tint.rgb,color.a+tint.a);
  rough=mat.x*prop.x;
  float m=mat.y+prop.y,h=mat.z+prop.z;
- if(m>4.5){
+ item=0.;
+ vec3 restP=p,restN=normal;
+ if(m>8.5){
+  item=min(m,10.);
+  if(m<9.5){
+   vec2 hinge=vec2(-5.56+.93*.37,.93*4.625);
+   float a=percussion.x;
+   mat2 swing=mat2(cos(a),sin(a),-sin(a),cos(a));
+   p.xy=hinge+swing*(p.xy-hinge);
+   normal.xy=swing*normal.xy;
+  }else if(m>10.5){
+   vec2 q=(p.xy-vec2(-5.56+.93*3.68,.93*3.13))/(.925*.93);
+   float u=max(0.,1.-dot(q,q)),amp=h>0.?percussion.y:percussion.z;
+   p.z+=h*amp*u*u;
+   normal=normalize(vec3(4.*amp*u*q/(.925*.93),h));
+  }
+ }else if(m>5.5){
+  int i=int(h+.5);
+  item=(m>7.5?5.:2.)+h;
+  if(m>7.5){
+   
+   p+=shifts[i];if(abs(omit-h)<.1)p.y-=250.;
+  }else if(m<6.5){
+   vec3 f=fronts[i].xyz,u=vec3(0,1,0),q=p-hinge[i].xyz;
+   float t=hinge[i].w,a=-1.77*(1.-t),c=cos(a),s=sin(a);
+   vec3 dy=u*(c-1.)+f*s,dz=f*(c-1.)-u*s;
+   p+=dy*q.y+dz*dot(q,f);
+   normal+=dy*normal.y+dz*dot(normal,f);
+  }
+ }else if(m>4.5){
+ item=1.;
  // Keep the coil behind the main court. Its position and silhouette change with the view.
  float phase=p.x*.32+p.z*.27;
  p.y+=.16+.39*sin(tm*.72+mix(phase,1.09,smoothstep(-10.,-8.,p.z)));
@@ -901,6 +1097,12 @@ void main(){
  vec2 target=ex.xz*radial.x+vec2(-ex.z,ex.x)*radial.y;
  p.xz=target+swim*(p.xz-vec2(5.939,-11.714));
  normal.xz=swim*normal.xz;
+ if(patrolBlend>0.){
+  int j=min(62,int(h));
+  mat4 M=joints[j]*(1.-(h-float(j)))+joints[j+1]*(h-float(j));
+  p=mix(p,(M*vec4(restP,1.)).xyz,patrolBlend);
+  normal=normalize(mix(normal,mat3(M)*restN,patrolBlend));
+ }
  }else if(m>3.5){
  p.y-=24.*smoothstep(-12.,5.,dot(offset.xz,ez.xz));
  }else if(m>.5&&m<1.5){
@@ -929,8 +1131,8 @@ void main(){
  gl_Position=vec4(shadowPass>.5?lightPos(p):vec3(2.*vec2(dot(d,ex),dot(d,ey))/span,-dot(d,ez)/60.),1.);
 }`;
 let geo=program(`in vec3 normal;in vec4 paint;in float rough;
-layout(location=0)out vec4 al;layout(location=1)out vec4 nr;
-void main(){al=vec4(paint.rgb,paint.a*.5);nr=vec4(normalize(normal)*.5+.5,rough);}`,vs),shade=program('void main(){}',vs);
+flat in float item;layout(location=2)out vec4 tag;layout(location=0)out vec4 al;layout(location=1)out vec4 nr;
+void main(){tag=vec4(item/255.,0.,0.,1.);al=vec4(paint.rgb,paint.a*.5);nr=vec4(normalize(normal)*.5+.5,rough);}`,vs),shade=program('void main(){}',vs);
 function vao(v,insts,dynamic){
  let va=g.createVertexArray();g.bindVertexArray(va);
  function buffer(data,layout,k,stride,div){
@@ -944,7 +1146,7 @@ function vao(v,insts,dynamic){
 let sets=[[],[],[]],streams={};
 for(let k in groups[0]){
  let a=groups[0][k],out=[];
- for(let i=0;i<a.length;i+=19)(a[i+17]>=4?(groups[1][k]??=[]):out).push(...a.slice(i,i+19));
+ for(let i=0;i<a.length;i+=19)(a[i+17]>=4&&a[i+17]!==10?(groups[1][k]??=[]):out).push(...a.slice(i,i+19));
  groups[0][k]=out
 }
 for(let j=0;j<2;j++){
@@ -960,14 +1162,20 @@ function stream(){
  g.bindBuffer(A,v.ib);g.bufferData(A,new Float32Array(data),g.DYNAMIC_DRAW);v.count=data.length/19;sets[2].push(v)
  }
 }
-function draw(t,ids){
- let shadow=t!==gb;use(shadow?shade:geo,t);uni('shadowPass',+shadow);
+let omit=-1;function draw(t,ids){
+ let shadow=t!==gb;use(shadow?shade:geo,t);uni('shadowPass',+shadow);uni('omit',omit);uni('patrolBlend',blendFlight);uni('percussion',...percussion);
+ if(blendFlight)g.uniformMatrix4fv(prog.u.bones??=g.getUniformLocation(prog.p,'joints[0]'),false,poses);
+ shells.forEach((s,i)=>{
+ uni('hinge['+i+']',...s.hinge,s.lid**3*(10+s.lid*(-15+6*s.lid)));
+ uni('fronts['+i+']',...s.front,s.s);
+ uni('shifts['+i+']',...sub(s.pos,s.home))
+ });
  g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
  for(let i of ids)for(let v of sets[i]){g.bindVertexArray(v.va);g.drawArraysInstanced(g.TRIANGLES,0,v.n,v.count)}
 }
 const lighting=program(`in vec2 uv;out vec4 frag;
 uniform vec4 lamps[${lamps.length/4}];
-uniform float steps;
+uniform float steps;uniform vec4 beads[3];
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -1015,12 +1223,12 @@ void main(){
  }
  vec3 grotto=p-vec3(-16.,2.,-2.);
  light+=vec3(.36,.53,1.77)*pow(max(0.,1.-dot(grotto,grotto)/30.),2.);
- vec3 shell=p-vec3(4.41,1.13,8.73);
+ vec3 shell=p-beads[0].xyz;
  vec3 shine=p-vec3(-2.42,2.,7.8);
  light+=vec3(.82,.51,.19)*pow(max(0.,1.-dot(shine,shine)/14.),2.);
  vec3 spill=p-vec3(-2.42,4.,.7);
  light+=vec3(.78,.35,.17)*pow(max(0.,1.-dot(spill,spill)/14.),2.);
- light+=vec3(.085,.31,.41)*pow(max(0.,1.-dot(shell,shell)/14.),2.);
+ for(int i=0;i<3;i++){shell=p-beads[i].xyz;light+=vec3(.085,.31,.41)*beads[i].w*pow(max(0.,1.-dot(shell,shell)/14.),2.);}
  if(flash<4.)light+=vec3(2.1,1.21,.23)*sin(flash*.7854)*pow(max(0.,1.-dot(p.xz-vec2(-2.42,7.8),p.xz-vec2(-2.42,7.8))/65.),2.);
  float pulse=length(p-origin);light+=vec3(.12,.88,.94)*exp(-2.*age-abs(pulse-age*5.)*4.)*(1.-smoothstep(5.,6.,pulse));
  vec3 col=al.rgb*(light*ao+e*(1.01+.65*smoothstep(fract(p.y*.101)*.51,1.,mood)))+sun*spec*sh*.35;
@@ -1122,14 +1330,15 @@ function size(){
 size();window.addEventListener('resize',size);
 let lastRender='';
 function render(){
- let key=[...here(),time,age,burst,heightScale,widthScale,night,cv.width,sharp,ratio,low].join('/');
+ updatePercussion();
+ let key=[...percussion,blendFlight,patrol?.t,...shells.flatMap(s=>[s.lid,...s.pos]),...here(),time,age,burst,heightScale,widthScale,night,cv.width,sharp,ratio,low].join('/');
  if(paused&&key===lastRender)return;
  lastRender=key;
  axes();stream();g.enable(g.DEPTH_TEST);
  if(first){draw(sun,[0]);first=false}
  draw(live,[1,2]);draw(gb,[0,1,2]);g.disable(g.DEPTH_TEST);
- use(lighting,lit,[...gb.tex,...sun.tex,...live.tex]);
- uni('steps',low?8:16);g.uniform4fv(lighting.u.ll??=g.getUniformLocation(lighting.p,'lamps[0]'),lamps);quad();
+ use(lighting,lit,[...gb.tex.slice(0,3),...sun.tex,...live.tex]);
+ shells.forEach((s,i)=>uni('beads['+i+']',...s.pos,s.pos===s.home?1-s.lid:1));uni('steps',low?8:16);g.uniform4fv(lighting.u.ll??=g.getUniformLocation(lighting.p,'lamps[0]'),lamps);quad();
  for(let pair of [small,wide]){
  let [a,b]=pair;
  use(blur,a,[lit.tex[0]]);uni('axis',1/a.w,0);uni('cut',1);quad();
@@ -1163,6 +1372,7 @@ function guide(t){
  $('msg').textContent=(t<5?'龙宫全景':t<11?'水晶宫':t<21?'环游东海':t<25?'北 · 钟鼓亭':t<29?'东 · 沉船':t<33?'南 · 明珠门':t<37?'西 · 水母洞':t<41?'定海神针':'月照龙宫')
 }
 function go(v){
+ if(patrol)patrol.follow=false;
  if(!staffPanel.hidden)closeSizePanel(false);
  stopTour();let a=here();v=v.slice();v[3]+=360*Math.round((a[3]-v[3])/360);flight={a,v,t:0}
 }
@@ -1199,6 +1409,7 @@ function closeSizePanel(restore=true){
  previousView=null
 }
 function openSizePanel(){
+ if(patrol)patrol.follow=false;
  stopTour();previousView=here();
  staffPanel.hidden=false;sizeToggle.setAttribute('aria-expanded','true');
  const v=previewView(),a=here();
@@ -1217,6 +1428,8 @@ for(let b of bumpButtons)b.onclick=()=>{
 window.addEventListener('resize',()=>{if(!staffPanel.hidden){flight=null;pose(previewView())}});
 function trigger(){if(burst>=4){burst=0;if(age>0){pulse=[SX,2,SZ];age=0}}}
 function animate(dt){
+ if(!paused){swimPath(dt);if(play){axes();chasePearl(dt)}}
+ for(let s of shells)s.lid=clamp(s.lid+(s.closed?.83:-.69)*dt);
  if(tour>=0){
  let old=tour;tour=Math.min(46,tour+dt);guide(tour);
  if(old<37&&tour>=37){burst=50;trigger()}
@@ -1251,7 +1464,7 @@ function hide(){
 function snap(){
  render();let a=document.createElement('a');a.download='东海龙宫-'+Date.now()+'.png';a.href=cv.toDataURL();a.click()
 }
-button('guide','导览切换','G',()=>{if(tour>=0)stopTour();else{closeSizePanel(false);flight=null;tour=0;paused=false;burst=50;guide(0);controls()}});
+button('guide','导览切换','G',()=>{if(tour>=0)stopTour();else{closeSizePanel(false);flight=null;if(patrol)patrol.follow=false;tour=0;paused=false;burst=50;guide(0);controls()}});
 button('pause','暂停或继续','空格',toggle);
 button('quality','精绘或柔焦','V',()=>{sharp=!sharp;portrait=undefined;size();controls()});
 button('moon','昼夜切换','N',()=>{stopTour();nightGoal=nightGoal>.5?0:1;controls()});
@@ -1290,23 +1503,196 @@ window.addEventListener('keydown',e=>{
  if(id){e.preventDefault();buttons[id].click()}
  if('1234'.includes(key))go([...home.slice(0,3),30+90*(+key-1),28,44])
 },true);
+function notice(msg){
+ clearTimeout(feedbackTimer);
+ for(let b of Object.values(landmarkButtons))b.classList.remove('fired');
+ $('msg').textContent=msg;
+ feedbackTimer=setTimeout(()=>{if(tour<0)$('msg').textContent=''},2000)
+}
+// Read only the visible fragment so a hidden shell never steals a click.
+function itemAt(x,y){
+ let rect=cv.getBoundingClientRect(),v=new Uint8Array(4);
+ g.bindFramebuffer(F,gb.f);g.readBuffer(C+2);
+ g.readPixels(clamp(floor((x-rect.left)*gb.w/rect.width),0,gb.w-1),clamp(floor((rect.bottom-y)*gb.h/rect.height),0,gb.h-1),1,1,g.RGBA,g.UNSIGNED_BYTE,v);
+ g.readBuffer(C);return v[0]
+}
+// Strike samples are synthesized on first use and reused for overlapping hits.
+let pavilionAudio,pavilionBus;
+const percussion=[0,0,0],impacts=[];
+function updatePercussion(){
+ if(!impacts.length)return;
+ let now=pavilionAudio.currentTime;
+ const stamp=pavilionAudio.getOutputTimestamp?.();
+ if(stamp?.contextTime>0){
+  let presented=stamp.contextTime+(performance.now()-stamp.performanceTime)/1000;
+  now=clamp(presented+.016,now-.18,now)
+ }
+ let bell=0,front=0,back=0;
+ for(let i=impacts.length-1;i>=0;i--){
+  let hit=impacts[i],t=now-hit.start;
+  if(t<0)continue;
+  if(t>(hit.bell?4.8:.8)){impacts.splice(i,1);continue}
+  if(hit.bell){
+   bell+=.118*Math.exp(-1.26*t)*sin(6.24*t)
+  }else{
+   // The struck side dents first. A much smaller delayed pulse reaches the opposite head.
+   let wave=u=>u>0?-.196*Math.exp(-8.9*u)*sin(52*u):0;
+   front+=hit.front?wave(t):-.28*wave(t-.024);
+   back+=hit.front?-.28*wave(t-.024):wave(t)
+  }
+ }
+ percussion[0]=.17*Math.tanh(bell/.17);
+ percussion[1]=.235*Math.tanh(front/.235);
+ percussion[2]=.235*Math.tanh(back/.235)
+}
+const strikes=new Map(),voices=[];
+function strikeSample(ctx,bell){
+ const sr=ctx.sampleRate,n=Math.ceil(sr*(bell?5.6:1.65));
+ const buffer=ctx.createBuffer(1,n,sr),data=buffer.getChannelData(0);
+ // Inharmonic bronze modes with a beating pair, or a membrane with a short downward pitch bend.
+ const modes=bell?[[171,.17,1.45],[342,.25,1.12],[343.2,.10,1.21],[417,.105,.94],[692,.09,.76],[913,.09,.48],[1357,.065,.32],[1980,.04,.16],[2742,.032,.09]]:
+ [[81,.46,.32],[129,.21,.215],[177,.13,.18],[221,.082,.13],[308,.06,.082],[451,.043,.052]];
+ for(let [freq,gain,decay] of modes){
+  let phase=0,amp=gain,fall=Math.exp(-1/(sr*decay)),bend=bell?0:.66,relax=Math.exp(-1/(sr*.034));
+  for(let i=0;i<n;i++){
+   phase+=T*freq*(1+bend)/sr;data[i]+=amp*sin(phase);amp*=fall;bend*=relax
+  }
+ }
+ let filtered=0;
+ for(let i=0;i<n;i++){
+  let t=i/sr;
+  filtered+=(Math.random()*2-1-filtered)*(bell?.6:.24);
+  let impact=filtered*(bell?.12:.55)*Math.exp(-t/(bell?.009:.017));
+  data[i]=(data[i]+impact)*Math.min(1,t/.002)*Math.min(1,(n-i)/(.12*sr))
+ }
+ return buffer
+}
+async function strike(id,front){
+ try{
+  if(!pavilionAudio||pavilionAudio.state==='closed'){
+   pavilionAudio=new (window.AudioContext||window.webkitAudioContext)();
+   pavilionBus=pavilionAudio.createDynamicsCompressor();
+   pavilionBus.threshold.value=-12;pavilionBus.ratio.value=5;pavilionBus.attack.value=.003;
+   pavilionBus.connect(pavilionAudio.destination);strikes.clear();voices.length=0;impacts.length=0;percussion.fill(0)
+  }
+  let ctx=pavilionAudio;
+  if(ctx.state!=='running')await ctx.resume();
+  if(!strikes.has(id))strikes.set(id,strikeSample(ctx,id===9));
+  let src=ctx.createBufferSource(),gain=ctx.createGain(),now=ctx.currentTime;
+  src.buffer=strikes.get(id);src.playbackRate.value=1+(Math.random()-.5)*(id===9?.002:.045);
+  src.connect(gain).connect(pavilionBus);
+  if(voices.length>=8){
+   let old=voices.shift();old.gain.gain.linearRampToValueAtTime(0,now+.03);old.src.stop(now+.04)
+  }
+  let voice={src,gain};voices.push(voice);
+  src.onended=()=>{let i=voices.indexOf(voice);if(i>=0)voices.splice(i,1);src.disconnect();gain.disconnect()};
+  const start=ctx.currentTime+.008;
+  src.start(start);impacts.push({start,bell:id===9,front});notice(id===9?'钟鼓亭 · 钟鸣':'钟鼓亭 · 鼓响')
+ }catch{notice('音效未播放，请检查浏览器声音权限')}
+}
+let carry=null,pressed=0;
+// Mirror the idle pose transform so dropping a pearl works in every orbit view.
+function idlePoint([x,y,z]){
+ let f=.8660254*right[0]-.5*right[2],b=.5*right[0]+.8660254*right[2];
+ let a=.106*sin(time*.235)+.048*right[0]-.1*b,R=11*f+5.8*b**3,S=-7.17-2.13*b*b;
+ let p=[right[0]*R-right[2]*S+cos(a)*(x-5.939)+sin(a)*(z+11.714),
+ y+.16+.39*sin(time*.72+mix(x*.32+z*.27,1.09,smooth((z+10)/2)))+(1-f)*.26+.43*sin(time*.9+x*.44+z*.5)*smooth((-z-8)/5),
+ right[2]*R+right[0]*S-sin(a)*(x-5.939)+cos(a)*(z+11.714)];
+ return p
+}
+function dragonHead(){
+ let p=idlePoint(head),[x,y,z]=head;
+ if(!blendFlight)return p;
+ let k=(bones-1)*16;
+ return lerp(p,O.map((_,i)=>poses[k+i]*x+poses[k+4+i]*y+poses[k+8+i]*z+poses[k+12+i]),blendFlight)
+}
+function nearHead(p){
+ let v=sub(p,dragonHead());
+ return hypot(dot(v,right),dot(v,up))<2.5
+}
+function chasePearl(dt){
+ if(!play)return;
+ let b=play,s=b.s,f=patrol;
+ b.t+=dt;
+ if(!f){s.pos=s.home;play=null;return}
+ let t=b.t,remaining=f.duration-f.t;
+ let h=dragonHead(),a=t*1.85;
+ let ahead=sub(f.curve.at(f.D+3.7+.7*sin(a)),f.curve.at(f.D));
+ let aim=add(h,add(mul(unit(ahead),4.12+.52*sin(a)),add(mul(right,.87*sin(a)),mul(U,.99*cos(a*1.22)+.62))));
+ let back=ease5(1-remaining/3.2);
+ s.pos=lerp(lerp(b.start,aim,ease5(t/.56)),s.home,back);
+ s.pos[1]+=sin(back*PI)*7;
+ b.trail??=[];
+ if(!b.trail.length||hypot(...sub(s.pos,b.trail[0]))>.19){
+  b.trail.unshift(s.pos.slice());if(b.trail.length>16)b.trail.pop()
+ }
+ if(remaining<.05){s.pos=s.home;play=null}
+}
+function drop(e){
+ let {s,start,i}=carry;carry=null;cv.style.cursor='';
+ if(!drag||e.type==='pointercancel'){s.pos=start;return}
+ if(!play&&nearHead(s.pos)&&(!patrol||patrol.duration-patrol.t>5)){
+  let h=dragonHead(),d=sub(s.pos,h);
+  play={s,t:0,start:add(h,add(mul(eye,1.9),sub(d,mul(eye,dot(d,eye)))))};
+  s.closed=false;s.pos=play.start;
+  if(!patrol)patrolStart(3);
+  else{paused=false;controls();notice('龙戏珠 · 逐珠腾游')}
+  return
+ }
+ // Re-render depth without the held pearl. Keep empty-water drops on the drag plane.
+ omit=i;g.enable(g.DEPTH_TEST);draw(gb,[0,1,2]);g.disable(g.DEPTH_TEST);omit=-1;
+ let x=e.clientX,y=e.clientY,hit=itemAt(x,y),p=pickWorld(x,y);
+ s.pos=sub(s.pos,mul(eye,12));
+ let d=sub(s.pos,s.home),near=hypot(dot(d,right),dot(d,up))<1.1*s.s;
+ if(!s.closed&&(hit===2+i||near&&(!p||hypot(...sub(p,s.home))<2.5))){
+  s.pos=s.home;notice('珍珠已归贝')
+ }else{
+  if(p&&hypot(p[0],p[2])<25&&p[1]>-2)s.pos=add(p,mul(eye,.55*s.s));
+
+  if(s.pos[1]<.4)s.pos=add(s.pos,mul(eye,(.4-s.pos[1])/eye[1]));
+ }
+ lastRender='';render()
+}
 let pointers=new Map(),lastTap=null,drag=false,d0=0;
 const gap=()=>hypot(...sub(...pointers.values()));
 cv.onpointerdown=e=>{
+ if(carry)return;
  cv.focus({preventScroll:true});cv.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);drag=pointers.size>1;
- if(drag)d0=gap()
+ if(drag){d0=gap();return}
+ pressed=itemAt(e.clientX,e.clientY);
+ if(pressed>=5&&pressed<=7){
+  let i=pressed-5,s=shells[i];
+  if(play?.s===s){pressed=0;return}
+  if(s.pos===s.home&&(s.closed||s.lid>.15)){pressed=i+2;return}
+  stopTour();if(patrol)patrol.follow=false;flight=null;lastTap=null;
+  carry={i,s,start:s.pos,x:e.clientX,y:e.clientY};cv.style.cursor='grabbing'
+ }
 };
 cv.onpointermove=e=>{
  let p=pointers.get(e.pointerId);if(!p)return;
  let q=[e.clientX,e.clientY],[dx,dy]=sub(q,p);
  if(!drag&&hypot(dx,dy)<4)return;
- drag=true;flight=null;stopTour();pointers.set(e.pointerId,q);
+ if(carry){
+  drag=true;
+  let {s,start,x,y}=carry,k=span[0]/cv.getBoundingClientRect().width;
+  s.pos=add(add(start,mul(eye,12)),add(mul(right,(q[0]-x)*k),mul(up,(y-q[1])*k)));
+  return
+ }
+ drag=true;if(patrol)patrol.follow=false;flight=null;stopTour();pointers.set(e.pointerId,q);
  if(pointers.size===2){let d=gap();camera.w=clamp(camera.w*d0/Math.max(1,d),10,74);d0=d}
  else{camera.a-=dx*165/innerWidth;camera.b=clamp(camera.b+dy*95/innerHeight,6,78)}
 };
-cv.onpointercancel=e=>pointers.delete(e.pointerId);
+cv.onpointercancel=e=>{if(pointers.delete(e.pointerId)&&carry)drop(e)};
 cv.onpointerup=e=>{
- pointers.delete(e.pointerId);if(drag)return;
+ if(!pointers.delete(e.pointerId))return;
+ if(carry){if(drag)cv.onpointermove(e);drop(e);return}
+ if(drag)return;
+ if(pressed===9||pressed===10){lastTap=null;stopTour();strike(pressed,eye[2]>=0);return}
+ if(pressed===1){lastTap=null;patrolStart();return}
+ if(pressed>=2&&pressed<=4){
+  lastTap=null;stopTour();let s=shells[pressed-2];if(play?.s===s)return;s.closed=!s.closed;
+  notice(s.closed?'扇贝合拢':s.pos===s.home?'扇贝开启 · 可拖动珍珠':'扇贝开启 · 可放回珍珠');return
+ }
  if(document.body.classList.contains('clean')){hide();return}
  let {clientX:x,clientY:y}=e,p=pickWorld(x,y);if(!p)return;
  let now=performance.now();pulse=p;age=0;
@@ -1315,10 +1701,10 @@ cv.onpointerup=e=>{
  go([...p,camera.a,camera.b,Math.max(10,camera.w*.48)]);lastTap=null
  }else lastTap=[now,x,y]
 };
-cv.onwheel=e=>{e.preventDefault();flight=null;stopTour();camera.w=clamp(camera.w*Math.exp(clamp(e.deltaY*.0012,-.45,.45)),10,74)};
+cv.onwheel=e=>{e.preventDefault();if(carry)return;if(patrol)patrol.follow=false;flight=null;stopTour();camera.w=clamp(camera.w*Math.exp(clamp(e.deltaY*.0012,-.45,.45)),10,74)};
 let prev=0,acc=0,frames=0,start=0,fps=0;
 function frame(now){
- if(document.hidden||now-prev<15.5){requestAnimationFrame(frame);return}
+ if(document.hidden||now-prev<10){requestAnimationFrame(frame);return}
  let delta=prev?Math.min(.12,(now-prev)*.001):0;prev=now;
  if(!paused){
  acc=Math.min(4*dt,acc+delta);
